@@ -13,6 +13,7 @@ dependencies = [
     "mujoco>=3.9,<3.10",
     "numba>=0.67.0",
     "numpy>=2.1",
+    "opencv-python>=5.1.0.95",
     "orjson>=3.10",
     "pandas>=2.2",
     "pillow>=12.3.0",

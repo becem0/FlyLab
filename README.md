@@ -1,16 +1,19 @@
 # FlyLab
 
-A live whole-brain *Drosophila* connectome simulation with an embodied fly, in the browser.
+A neural-commanded Crazyflie 2 drone simulation in MuJoCo, paired with a live
+*Drosophila* connectome activity view in the browser.
 
-The left panel is the fly itself, simulated in MuJoCo physics. The right panel is
-its brain: all 138,639 neurons of the FlyWire adult female brain, each point
-brightening as that neuron fires. The two are wired together, so a stimulus lights
-up a pathway in the brain and the fly changes what it does.
+The drone is the primary view. Left/right descending-neuron activity commands
+forward movement and turns; a separate stabilizer holds altitude and attitude
+without choosing a route. The default "Neural exploration" mode feeds sensory
+neurons into the connectome, so the resulting network output moves the drone
+without a hand-authored path. Choose "Rest" to see the stabilizer hold a hover.
 
 ```
-stimulus -> 138,639 LIF neurons / 15.1M synapses -> descending drive -> CPG -> legs -> MuJoCo
-                        |                                                          |
-                   glowing brain view                                    3D physics view
+sensory input -> 138,639 LIF neurons / 15.1M synapses -> descending flight commands
+                      |                                      |
+                 glowing brain view                  Crazyflie 2 drone
+                                                attitude/altitude stabilizer
 ```
 
 ---
@@ -28,7 +31,7 @@ uv run flylab                                   # serve http://127.0.0.1:8000
 ```
 
 Open <http://127.0.0.1:8000>. First boot takes roughly 15 seconds while Numba
-compiles the network kernel and MuJoCo compiles the fly model; the terminal prints
+compiles the network kernel and MuJoCo compiles the drone model; the terminal prints
 `Application startup complete.` when the simulation is actually running.
 
 Only the first two steps ever need repeating, and only after a fresh clone.
@@ -86,8 +89,9 @@ uv run python scripts/verify_stack.py
 ```
 
 This drives every preset through the real API, asserts the binary WebSocket frames
-are internally consistent, and checks that lesioning the descending neurons stops
-the fly. It ends with `ALL CHECKS PASSED`.
+are internally consistent, and checks that descending-neuron commands cause
+movement while a descending-neuron lesion returns the drone to stabilized hover.
+It ends with `ALL CHECKS PASSED`.
 
 ---
 
@@ -97,17 +101,18 @@ the fly. It ends with `ALL CHECKS PASSED`.
 
 | Preset | Drives | Typical result |
 |---|---|---|
-| Rest | nothing | spontaneous dynamics only, fly stands |
+| Neural exploration (default) | 800 sensory neurons | connectome activity commands forward movement and turns |
+| Rest | nothing | no spontaneous spikes; drone holds a stabilized hover |
 | Looming visual stimulus | 3,000 optic-lobe neurons | optic lobes light up at ~6 Hz |
 | Sugar on the proboscis | 800 sensory afferents | sensory to central brain, ~25 Hz |
-| Wind on the antennae | 400 mechanosensory afferents | mild steering bias |
-| Descending walk command | 400 descending neurons | ~50 Hz, fly walks fast |
-| Left / right turn command | 300 one-sided descending neurons | fly turns that way |
+| Wind on the antennae | 400 mechanosensory afferents | sensory pathway activity determines any resulting flight command |
+| Descending flight command | 400 descending neurons | ~50 Hz, commands forward movement |
+| Left / right turn command | 300 one-sided descending neurons | commands a heading change |
 
 **Lesion a region** by clicking its name in the region indicators. Silencing the
-descending neurons drops the fly from roughly 50 mm/s to a standstill, which is the
-clearest evidence the coupling is causal rather than decorative. `clear lesions`
-restores everything.
+descending neurons removes their movement and turn commands; the stabilizer holds
+altitude and attitude without continuing a preprogrammed route. `clear lesions`
+restores neural activity.
 
 **Click any neuron** in the 3D brain to see its cell type, transmitter, out-degree,
 live firing rate, and membrane voltage, and to stimulate it directly.
@@ -134,7 +139,7 @@ shrinks as you zoom in so a close-up is not swamped by its neighbours’ bloom.
 | Connectome | [FlyWire FAFB v783](https://codex.flywire.ai/) (Dorkenwald et al. 2024) | 138,639 neurons, 15,091,983 weighted edges |
 | Neuron model | [Shiu et al. 2024, *Nature*](https://doi.org/10.1038/s41586-024-07763-9) | leaky integrate-and-fire, published constants |
 | Annotations | [Schlegel et al. 2024](https://github.com/flyconnectome/flywire_annotations) | soma coordinates, cell classes, transmitters |
-| Body | [NeuroMechFly v2 / FlyGym 2.1](https://github.com/NeLy-EPFL/flygym) (Wang-Chen et al. 2024) | full biomechanical fly in MuJoCo |
+| Body | Bitcraze Crazyflie 2 MJCF model | rigid-body MuJoCo physics with neural movement commands and force-level stabilization |
 
 The brain reuses the reference Brian2 model’s equations and constants, rewritten as
 a fused Numba kernel. The upstream implementation runs one batch trial and writes a
@@ -143,12 +148,14 @@ execution model, not a different model.
 
 ### Honest limits
 
-The connectome does not produce joint-level motor commands, so the brain-to-body
-coupling is deliberately explicit: left/right **descending neuron firing rates** set
-the walking gain and turn bias of a tripod CPG, which generates the gait. This is the
-same abstraction the NeuroMechFly authors use for their own connectome-driven demos.
-What the fly does is downstream of real connectome dynamics, but the leg trajectories
-are CPG-generated, not connectome-derived.
+The connectome does not produce quadrotor motor commands. Left/right
+**descending-neuron firing rates** are mapped to forward and turn commands; a separate
+controller only stabilizes altitude and attitude. There is no scripted waypoint route
+or navigation planner. The controller uses idealized rigid-body forces rather than
+modeling propeller aerodynamics or motor response. LIF neurons do not fire spontaneously
+from a silent reset in this model, so the default exploration mode supplies a tonic
+stochastic input to a sampled sensory population. The network—not that input preset—
+generates the downstream left/right flight commands.
 
 Region groupings (optic lobe, sensory, descending, ...) are coarse folds of FlyWire
 `super_class` labels, not anatomical neuropil boundaries. The 14 neurons with no soma
@@ -171,7 +178,7 @@ Measured on an M5 MacBook Pro, 32 GB, macOS 26.5:
 | Startup | ~15 s (Numba JIT + MuJoCo compile) |
 
 Everything runs on CPU. The brain is the bottleneck, not the graphics: MuJoCo
-rendering costs about the same at 480p as at 980p, which is why the fly view is
+rendering costs about the same at 480p as at 980p, which is why the drone view is
 rendered large.
 
 ---
@@ -182,11 +189,11 @@ rendered large.
 src/flylab/
   build_connectome.py   FlyWire parquet/TSV -> CSR edges + point buffer
   brain.py              fused-Numba LIF network over 15.1M synapses
-  body.py               NeuroMechFly + tripod CPG, descending-drive controlled
+  body.py               Crazyflie rigid-body simulation + neural commands and stabilizer
   engine.py             one thread owning both sims, publishing snapshots
   server.py             FastAPI: REST control + binary WebSocket stream
 web/
-  index.html            layout: fly view left, brain top right
+  index.html            layout: drone hero view left, brain top right
   src/app.js            Three.js point cloud, glow shader, WebSocket decode
   src/style.css
   vendor/               pinned Three.js 0.169 (fetched by bootstrap)
@@ -227,7 +234,7 @@ JSON that is roughly 40x larger and stalls the main thread. Each frame is
 **`run build_connectome first`** in the browser, or a blank brain panel: the
 artifacts are missing. Run `uv run python src/flylab/build_connectome.py`.
 
-**Blank brain panel with the fly view working:** Three.js did not load. Confirm
+**Blank brain panel with the drone view working:** Three.js did not load. Confirm
 `web/vendor/three.module.js` exists and that `web/vendor/OrbitControls.js` imports
 `/vendor/three.module.js` rather than bare `three`. Re-running the bootstrap script
 fixes both.

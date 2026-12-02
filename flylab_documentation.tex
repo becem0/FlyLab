@@ -1,0 +1,695 @@
+\documentclass[12pt,a4paper]{report}
+
+% --- Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=cyan, citecolor=green}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable, skins}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{mdframed}
+\usepackage{lmodern}
+
+% --- Colors ---
+\definecolor{biogreen}{RGB}{34, 139, 34}
+\definecolor{techblue}{RGB}{25, 100, 180}
+\definecolor{codeGray}{RGB}{245,245,245}
+\definecolor{codeRed}{RGB}{180,0,0}
+\definecolor{codeBlue}{RGB}{0,0,200}
+\definecolor{codeGreen}{RGB}{0,120,0}
+\definecolor{filebrown}{RGB}{140,70,20}
+
+% --- Code style ---
+\lstdefinestyle{pycode}{
+  language=Python,
+  backgroundcolor=\color{codeGray},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codeBlue}\bfseries,
+  stringstyle=\color{codeRed},
+  commentstyle=\color{codeGreen}\itshape,
+  numberstyle=\tiny\color{gray},
+  numbers=left,
+  frame=single,
+  breaklines=true,
+  captionpos=b,
+  showstringspaces=false,
+  tabsize=4,
+}
+
+% --- Custom boxes ---
+\newtcolorbox{biobox}[1][]{
+  colback=green!8!white, colframe=biogreen, fonttitle=\bfseries\color{white},
+  title={\faLeaf\hspace{0.3em}Biological Concept}, #1, breakable
+}
+\newtcolorbox{techbox}[1][]{
+  colback=blue!7!white, colframe=techblue, fonttitle=\bfseries\color{white},
+  title={\faCode\hspace{0.3em}Technical Concept}, #1, breakable
+}
+\newtcolorbox{filebox}[2][]{
+  colback=orange!8!white, colframe=filebrown, fonttitle=\bfseries,
+  title={File: \texttt{#2}}, #1, breakable
+}
+
+% --- Header/Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{FlyLab: Whole-Brain Drosophila Connectome Simulation}}
+\fancyhead[R]{\thepage}
+\fancyfoot[C]{\textit{Project Structure, File Correlations \& Glossary}}
+
+% --- Section formatting ---
+\titleformat{\chapter}[block]{\Large\bfseries\color{techblue}}{Chapter \thechapter.}{1em}{}[\titlerule]
+\titleformat{\section}{\large\bfseries\color{techblue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{filebrown}}{\thesubsection}{1em}{}
+
+\begin{document}
+
+% ============================================================
+%  TITLE PAGE
+% ============================================================
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\Huge\bfseries\color{techblue} FlyLab}\\[0.5em]
+  {\large\itshape Whole-Brain \textit{Drosophila} Connectome Simulation}\\[2em]
+  \rule{\linewidth}{0.5pt}\\[1em]
+  {\Large Project Structure, File Correlations, and Glossary}\\
+  {\large Biological \& Technical Keywords}\\[1em]
+  \rule{\linewidth}{0.5pt}\\[3em]
+
+  \begin{tcolorbox}[colback=blue!5, colframe=techblue, width=0.85\linewidth]
+    \centering
+    \textbf{Pipeline Overview}\\[0.5em]
+    \texttt{stimulus $\;\rightarrow\;$ 138,639 LIF neurons / 15.1M synapses $\;\rightarrow\;$ descending drive $\;\rightarrow\;$ CPG $\;\rightarrow\;$ MuJoCo}
+  \end{tcolorbox}
+
+  \vfill
+  {\large\today}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+%  CHAPTER 1 — PROJECT OVERVIEW
+% ============================================================
+\chapter{Project Overview}
+
+\section{What is FlyLab?}
+
+FlyLab is a real-time, whole-brain simulation of the \textit{Drosophila melanogaster} (fruit fly) nervous system, coupled to a biomechanical fly body rendered in the MuJoCo physics engine. It is the first open-source system to simultaneously:
+
+\begin{itemize}
+  \item Simulate all \textbf{138,639 neurons} of the adult female fly brain using a biologically validated spiking neural network model.
+  \item Couple the brain simulation to a \textbf{full biomechanical body} (NeuroMechFly v2) with 6 articulated legs and ground contact physics.
+  \item Stream the live neural activity to a browser-based 3D visualisation in real time.
+  \item Expose a REST + WebSocket API for programmatic experiment control.
+\end{itemize}
+
+The overarching design goal is to make the biological connectome the actual computational substrate that drives movement — a stimulus activates real neurons in the connectome, those neurons propagate spikes, the downstream \textit{descending neurons} change their firing rate, and that rate change moves the legs.
+
+\section{High-Level Data Flow}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=1.2cm and 2.5cm,
+  box/.style={draw, rounded corners, fill=blue!8, minimum width=4cm, minimum height=0.9cm, align=center, font=\small},
+  bio/.style={draw, rounded corners, fill=green!12, minimum width=4cm, minimum height=0.9cm, align=center, font=\small},
+  arr/.style={-{Stealth[length=3mm]}, thick}
+]
+  \node[box] (stim)   {Sensory Stimulus\\(preset / API)};
+  \node[bio, below=of stim] (brain) {138,639 LIF Neurons\\15.1M Synapses (CSR)};
+  \node[box, below=of brain] (dn) {Descending Neuron\\Firing Rates};
+  \node[bio, below=of dn] (cpg) {Tripod CPG\\(Central Pattern Generator)};
+  \node[box, below=of cpg] (mj)  {MuJoCo Physics\\(NeuroMechFly v2)};
+  \node[box, right=2cm of brain] (ws) {WebSocket Stream\\(binary frames)};
+  \node[box, right=2cm of mj]    (cam) {Camera Renderer\\(JPEG $\rightarrow$ browser)};
+
+  \draw[arr] (stim)  -- (brain);
+  \draw[arr] (brain) -- (dn);
+  \draw[arr] (dn)    -- (cpg);
+  \draw[arr] (cpg)   -- (mj);
+  \draw[arr] (brain) -- (ws);
+  \draw[arr] (mj)    -- (cam);
+\end{tikzpicture}
+\caption{High-level data flow through FlyLab.}
+\end{figure}
+
+% ============================================================
+%  CHAPTER 2 — DIRECTORY STRUCTURE
+% ============================================================
+\chapter{Directory \& File Structure}
+
+\section{Top-Level Layout}
+
+\begin{verbatim}
+flylab-main/
+├── src/
+│   └── flylab/
+│       ├── __init__.py          # package entry-point & version
+│       ├── __main__.py          # CLI: `uv run flylab`
+│       ├── build_connectome.py  # Step 3: raw data → derived artifacts
+│       ├── brain.py             # Numba LIF spiking network
+│       ├── body.py              # MuJoCo NeuroMechFly + CPG
+│       ├── engine.py            # Simulation thread, snapshots
+│       └── server.py            # FastAPI REST + WebSocket server
+├── scripts/
+│   ├── bootstrap_data.py        # Step 1: download raw data (Windows)
+│   ├── bootstrap_data.sh        # Step 1: download raw data (Linux/macOS)
+│   ├── verify_stack.py          # Step 5: end-to-end integration test
+│   └── launch_mujoco_viewer.py  # Native 3D desktop viewer
+├── web/
+│   ├── index.html               # Browser UI layout
+│   └── src/
+│       ├── app.js               # Three.js brain visualisation + WebSocket
+│       └── style.css            # UI styling
+├── data/                        # (auto-generated)
+│   ├── raw/
+│   │   └── neuron_annotations.tsv
+│   └── derived/
+│       ├── neurons.npz
+│       ├── edges.npz
+│       ├── brain_points.bin
+│       └── meta.json
+├── upstream/                    # (auto-cloned)
+│   ├── Drosophila_brain_model/
+│   └── flygym/
+├── pyproject.toml               # Dependency manifest (uv)
+├── uv.lock                      # Locked dependency tree
+└── README.md
+\end{verbatim}
+
+% ============================================================
+%  CHAPTER 3 — FILE-BY-FILE ANALYSIS
+% ============================================================
+\chapter{File-by-File Analysis \& Correlations}
+
+\section{\texttt{scripts/bootstrap\_data.py} — Data Fetcher}
+
+\begin{filebox}{scripts/bootstrap\_data.py}
+\textbf{Role:} Downloads all external data that is too large to store in the git repository.\\[0.5em]
+\textbf{Fetches:}
+\begin{itemize}
+  \item \texttt{upstream/Drosophila\_brain\_model/} — the Shiu et al. 2024 connectome repository ($\approx$380 MB), containing \texttt{Connectivity\_783.parquet} (15.1M synaptic edges) and \texttt{Completeness\_783.csv} (neuron roster).
+  \item \texttt{upstream/flygym/} — the NeuroMechFly v2 source for reference MJCF assets.
+  \item \texttt{data/raw/neuron\_annotations.tsv} — FlyWire soma coordinates, cell types, neurotransmitters, lateral side labels ($\approx$30 MB).
+  \item \texttt{web/vendor/*.js} — pinned Three.js 0.169 build for offline browser rendering.
+\end{itemize}
+\textbf{Outputs consumed by:} \texttt{build\_connectome.py} (uses the parquet and TSV), \texttt{web/src/app.js} (uses the vendored Three.js).
+\end{filebox}
+
+\section{\texttt{src/flylab/build\_connectome.py} — Artifact Builder}
+
+\begin{filebox}{src/flylab/build\_connectome.py}
+\textbf{Role:} Converts raw multi-hundred-megabyte source files into compact, fast-loading binary artifacts in \texttt{data/derived/}.\\[0.5em]
+\textbf{Processing pipeline:}
+\begin{enumerate}
+  \item Loads \texttt{Completeness\_783.csv} to get the canonical neuron order (Brian2 index $=$ row order).
+  \item Loads \texttt{neuron\_annotations.tsv}: extracts soma 3D coordinates (converting from $4 \times 4 \times 40$\,nm FlyWire voxels to micrometres), cell class, neurotransmitter, and lateral side per neuron.
+  \item Encodes region, neurotransmitter, and side as compact \texttt{int8} codes.
+  \item Loads \texttt{Connectivity\_783.parquet} (15.1M rows) and sorts edges by presynaptic index to build a \textbf{Compressed Sparse Row (CSR)} adjacency matrix.
+  \item Writes \texttt{neurons.npz}, \texttt{edges.npz}, \texttt{brain\_points.bin}, and \texttt{meta.json}.
+\end{enumerate}
+\textbf{Outputs consumed by:} \texttt{brain.py} (loads \texttt{neurons.npz} + \texttt{edges.npz}), \texttt{server.py} (serves \texttt{brain\_points.bin} + \texttt{meta.json} to the browser).
+\end{filebox}
+
+\subsection{Derived Artifacts in Detail}
+
+\begin{longtable}{@{}p{4cm}p{2.5cm}p{7cm}@{}}
+\toprule
+\textbf{File} & \textbf{Size} & \textbf{Contents \& Format} \\
+\midrule
+\texttt{neurons.npz} & 2.1\,MB & NumPy compressed archive: \texttt{root\_id} (int64), \texttt{pos} (float32 $N\!\times\!3$, centred in µm), \texttt{region} (int8), \texttt{nt} (int8), \texttt{side} (int8), \texttt{cell\_type} (str). \\[4pt]
+\texttt{edges.npz} & 122\,MB & CSR arrays: \texttt{indptr} (int64, $N+1$ entries), \texttt{indices} (int32, post-synaptic neuron IDs), \texttt{weight} (float32, signed synaptic strength). \\[4pt]
+\texttt{brain\_points.bin} & 2.8\,MB & Flat Float32 buffer: $[x, y, z, \text{region}, \text{nt}]$ per neuron, read directly into WebGL. \\[4pt]
+\texttt{meta.json} & $<$1\,KB & JSON: total counts, region names \& sizes, neurotransmitter vocabulary, coordinate bounds, citation metadata. \\
+\bottomrule
+\end{longtable}
+
+\section{\texttt{src/flylab/brain.py} — Neural Simulation Engine}
+
+\begin{filebox}{src/flylab/brain.py}
+\textbf{Role:} Runs the 138,639-neuron leaky integrate-and-fire (LIF) network continuously in real time using a Numba-JIT compiled kernel.
+\end{filebox}
+
+\subsection{Neuron Model Equations}
+
+The membrane potential $v_i$ and synaptic conductance $g_i$ of each neuron evolve according to:
+
+\begin{equation}
+  \tau_m \frac{dv_i}{dt} = (v_{\text{rest}} - v_i) + g_i
+  \label{eq:membrane}
+\end{equation}
+
+\begin{equation}
+  \tau_s \frac{dg_i}{dt} = -g_i
+  \label{eq:conductance}
+\end{equation}
+
+When $v_i > v_{\text{th}}$, the neuron fires: $v_i \leftarrow v_{\text{reset}}$, $g_i \leftarrow 0$, and the neuron enters a refractory period of $t_{\text{rfc}} = 2.2$\,ms. A presynaptic spike from neuron $j$ adds $w_{\text{syn}} \times w_{ji}$ to $g_i$ after a $t_{\text{delay}} = 1.8$\,ms axonal delay.
+
+\subsection{Model Parameters (Shiu et al. 2024)}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Symbol} & \textbf{Value} \\
+\midrule
+Resting membrane potential & $v_{\text{rest}}$ & $-52$\,mV \\
+Reset potential & $v_{\text{reset}}$ & $-52$\,mV \\
+Firing threshold & $v_{\text{th}}$ & $-45$\,mV \\
+Membrane time constant & $\tau_m$ & $20$\,ms \\
+Synaptic time constant & $\tau_s$ & $5$\,ms \\
+Refractory period & $t_{\text{rfc}}$ & $2.2$\,ms \\
+Axonal delay & $t_{\text{delay}}$ & $1.8$\,ms \\
+Synaptic weight scale & $w_{\text{syn}}$ & $0.275$ \\
+Simulation timestep & $\Delta t$ & $0.2$\,ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Key Classes \& Functions}
+
+\begin{description}
+  \item[\texttt{LIFParams}] Frozen dataclass holding all model constants.
+  \item[\texttt{\_fused\_step()}] Single Numba \texttt{@njit} kernel: delivers delayed conductances from the ring buffer, processes Poisson stimulation, integrates all neurons, detects spikes, propagates weights through the CSR adjacency matrix. One call advances the entire 138k-neuron network by $\Delta t$.
+  \item[\texttt{\_bin\_activity()}] Numba kernel summing per-neuron EWMA firing rates into coarse region totals.
+  \item[\texttt{BrainSimulation}] Python class owning all state arrays, exposing \texttt{step()}, \texttt{run()}, \texttt{set\_stimulus()}, \texttt{set\_silenced()}, \texttt{region\_rates\_hz()}, \texttt{activity\_u8()}.
+\end{description}
+
+\textbf{Consumed by:} \texttt{engine.py} (instantiates and drives \texttt{BrainSimulation}).
+
+\section{\texttt{src/flylab/body.py} — Biomechanical Body}
+
+\begin{filebox}{src/flylab/body.py}
+\textbf{Role:} Wraps the NeuroMechFly v2 MuJoCo model with a tripod Central Pattern Generator (CPG), and translates Descending Neuron (DN) firing rates into leg joint trajectories.
+\end{filebox}
+
+\subsection{Brain-to-Body Coupling}
+
+The connectome does not generate joint-level motor torques directly, so the coupling uses the same abstraction as the NeuroMechFly authors:
+
+\begin{equation}
+  \text{Drive} = \text{clip}\!\left(\frac{r_{\text{DN,L}} + r_{\text{DN,R}}}{2 \, r_{\text{ref}}},\; 0,\; 1.6\right)
+\end{equation}
+
+\begin{equation}
+  \text{Turn Bias} = \frac{r_{\text{DN,R}} - r_{\text{DN,L}}}{r_{\text{DN,L}} + r_{\text{DN,R}} + \epsilon}
+\end{equation}
+
+where $r_{\text{DN,L}}$ and $r_{\text{DN,R}}$ are the mean firing rates (Hz) of left and right descending neurons respectively, and $r_{\text{ref}} = 12$\,Hz is the reference rate.
+
+\subsection{Key Classes}
+
+\begin{description}
+  \item[\texttt{BodyState}] Dataclass: position, heading, speed, distance, turn bias, leg contact states, leg CPG phases, behaviour label.
+  \item[\texttt{FlyBody}] MuJoCo wrapper: constructs the fly + world, attaches the CPG, exposes \texttt{set\_descending\_drive()}, \texttt{step()}, \texttt{latest\_frame()}, \texttt{reset()}.
+\end{description}
+
+\textbf{Consumed by:} \texttt{engine.py} (instantiates inside the simulation thread).
+
+\section{\texttt{src/flylab/engine.py} — Simulation Orchestrator}
+
+\begin{filebox}{src/flylab/engine.py}
+\textbf{Role:} Owns and synchronises the brain and body simulations on a single background thread. Publishes immutable \texttt{Snapshot} objects that the web layer reads concurrently.
+\end{filebox}
+
+\subsection{Threading Design}
+
+\begin{itemize}
+  \item A \textbf{single simulation thread} owns both \texttt{BrainSimulation} and \texttt{FlyBody} — this prevents OpenGL context conflicts (MuJoCo's renderer must be called from the thread that created its GL context).
+  \item \textbf{Control mutations} (preset changes, lesions, pause/resume) are queued via a \texttt{deque} and drained at the start of each simulation cycle.
+  \item The latest \texttt{Snapshot} is published under a \texttt{threading.Lock}; all web handlers read this object without entering the simulation thread.
+\end{itemize}
+
+\subsection{Stimulus Presets}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Preset} & \textbf{Region} & \textbf{Neurons Driven} & \textbf{Rate} \\
+\midrule
+\texttt{rest}            & — & 0 & — \\
+\texttt{visual\_looming} & optic\_lobe & 3\,000 & 150\,Hz \\
+\texttt{sugar\_taste}    & sensory & 800 & 180\,Hz \\
+\texttt{antennal\_wind}  & sensory (offset) & 400 & 150\,Hz \\
+\texttt{walk\_command}   & descending & 400 & 160\,Hz \\
+\texttt{turn\_left}      & descending (left) & 300 & 170\,Hz \\
+\texttt{turn\_right}     & descending (right) & 300 & 170\,Hz \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Consumed by:} \texttt{server.py} (calls \texttt{apply\_preset()}, \texttt{silence\_region()}, etc.).
+
+\section{\texttt{src/flylab/server.py} — Web API \& Streaming}
+
+\begin{filebox}{src/flylab/server.py}
+\textbf{Role:} FastAPI application serving the web UI and streaming simulation state to browsers over a binary WebSocket protocol.
+\end{filebox}
+
+\subsection{Binary Frame Protocol}
+
+Each WebSocket tick carries a tightly packed binary frame:
+
+\begin{verbatim}
+[ uint32: header_len ] [ JSON header ] [ uint8[138639]: activity ]
+[ int32[k]: spike indices ] [ uint8[m]: JPEG camera frame ]
+\end{verbatim}
+
+Per-neuron activity as raw bytes is 138\,KB; encoding that as JSON would be $\approx$40$\times$ larger and would stall the main event loop.
+
+\subsection{REST Endpoints}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Purpose} \\
+\midrule
+GET  & \texttt{/api/meta}           & Neuron counts, regions, presets, model params \\
+GET  & \texttt{/api/points}         & Float32 brain position buffer for WebGL \\
+GET  & \texttt{/api/neuron/\{i\}}   & Per-neuron type, rate, voltage, transmitter \\
+GET  & \texttt{/api/frame}          & Latest JPEG camera frame \\
+POST & \texttt{/api/preset}         & Apply a named stimulus preset \\
+POST & \texttt{/api/stimulate}      & Drive specific FlyWire root IDs \\
+POST & \texttt{/api/silence}        & Lesion or restore a brain region \\
+POST & \texttt{/api/pause}          & Pause / resume integration \\
+POST & \texttt{/api/speed}          & Set simulation speed scale \\
+POST & \texttt{/api/reset}          & Reset brain + body to initial state \\
+WS   & \texttt{/ws}                 & Live binary stream \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{\texttt{web/src/app.js} — Browser Visualisation}
+
+\begin{filebox}{web/src/app.js}
+\textbf{Role:} Three.js application rendering the 3D brain point cloud and decoding the binary WebSocket frames in the browser.
+\end{filebox}
+
+Key responsibilities:
+\begin{itemize}
+  \item Loads \texttt{/api/points} once at startup to position all 138,639 neuron point sprites in 3D space.
+  \item Decodes incoming WebSocket binary frames: extracts the JSON header, the \texttt{uint8} activity buffer, the spike indices, and the JPEG.
+  \item Updates per-neuron brightness as a function of the EWMA firing rate, with a bloom post-processing pass (UnrealBloomPass from Three.js) for the glowing brain effect.
+  \item Handles mouse orbit/zoom (OrbitControls), neuron click-to-inspect, colour mode switching, and UI control panels.
+\end{itemize}
+
+\section{\texttt{scripts/launch\_mujoco\_viewer.py} — Native Desktop Viewer}
+
+\begin{filebox}{scripts/launch\_mujoco\_viewer.py}
+\textbf{Role:} Opens the MuJoCo native OpenGL viewer window for direct 3D inspection of the fly body, with keyboard commands to control locomotion.
+\end{filebox}
+
+\begin{itemize}
+  \item Uses \texttt{mujoco.viewer.launch\_passive()} for a passive (non-blocking) render loop.
+  \item Camera locked to \texttt{nmf/c\_thorax} body with \texttt{mjCAMERA\_TRACKING} so the view follows the fly.
+  \item Windows-native \texttt{msvcrt.kbhit()} key listener: \textbf{W} = walk, \textbf{A} = turn left, \textbf{D} = turn right, \textbf{S} = stop, \textbf{Q} = quit.
+\end{itemize}
+
+% ============================================================
+%  CHAPTER 4 — FILE CORRELATION MAP
+% ============================================================
+\chapter{File Correlation Map}
+
+The diagram below shows every module and how data flows between them:
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  file/.style={draw, rounded corners=4pt, fill=orange!15, minimum width=4.2cm, minimum height=1cm, align=center, font=\small\ttfamily},
+  data/.style={draw, rounded corners=4pt, fill=green!12, minimum width=4.2cm, minimum height=1cm, align=center, font=\small\ttfamily},
+  web/.style={draw, rounded corners=4pt, fill=blue!10, minimum width=4.2cm, minimum height=1cm, align=center, font=\small\ttfamily},
+  arr/.style={-{Stealth[length=3mm]}, thick},
+  node distance=1.5cm and 3.5cm,
+]
+
+% -- Column 1: Scripts
+\node[file] (boot)   {bootstrap\_data.py};
+\node[file, below=1.8cm of boot] (bld)    {build\_connectome.py};
+
+% -- Column 2: Data
+\node[data, right=3.5cm of boot]   (raw)   {data/raw/\\neuron\_annotations.tsv};
+\node[data, right=3.5cm of bld]    (der)   {data/derived/\\neurons.npz\\edges.npz\\brain\_points.bin\\meta.json};
+
+% -- Column 3: Core
+\node[file, right=3.5cm of raw]    (br)    {brain.py};
+\node[file, right=3.5cm of der]    (bo)    {body.py};
+
+% -- Column 4: Engine
+\node[file, right=3.5cm of br, yshift=-0.9cm] (eng) {engine.py};
+
+% -- Column 5: Server + Web
+\node[file, right=3.5cm of eng, yshift=0.9cm]  (srv) {server.py};
+\node[web,  right=3.5cm of eng, yshift=-0.9cm] (web) {web/src/app.js};
+
+% -- Arrows
+\draw[arr] (boot) -- node[above,font=\tiny]{clones/downloads} (raw);
+\draw[arr] (raw)  -- node[right,font=\tiny]{parses} (bld);
+\draw[arr] (bld)  -- node[above,font=\tiny]{writes} (der);
+\draw[arr] (der)  -- node[above,font=\tiny]{neurons.npz\\edges.npz} (br);
+\draw[arr] (der)  -- node[right,font=\tiny]{brain\_points.bin} (srv);
+\draw[arr] (br)   -- node[right,font=\tiny]{BrainSimulation} (eng);
+\draw[arr] (bo)   -- node[right,font=\tiny]{FlyBody} (eng);
+\draw[arr] (eng)  -- node[above,font=\tiny]{Snapshot} (srv);
+\draw[arr] (srv)  -- node[above,font=\tiny]{binary WS} (web);
+\draw[arr] (srv)  -- node[below,font=\tiny]{REST} (web);
+
+\end{tikzpicture}
+}%
+\caption{File correlation map — arrows indicate data or object flow.}
+\end{figure}
+
+\section{Execution Order}
+
+\begin{enumerate}
+  \item \textbf{\texttt{bootstrap\_data.py}} fetches raw data and vendor assets.
+  \item \textbf{\texttt{build\_connectome.py}} processes raw data into binary artifacts.
+  \item \textbf{\texttt{server.py}} (via \texttt{uv run flylab}) starts the FastAPI application; \texttt{SimulationEngine.start()} is called on startup.
+  \item \textbf{\texttt{engine.py}} spawns the simulation thread, which constructs \texttt{BrainSimulation} (\texttt{brain.py}) and \texttt{FlyBody} (\texttt{body.py}).
+  \item \textbf{\texttt{app.js}} connects to the WebSocket, loads the point buffer, and begins rendering.
+\end{enumerate}
+
+% ============================================================
+%  CHAPTER 5 — BIOLOGICAL GLOSSARY
+% ============================================================
+\chapter{Biological Keyword Glossary}
+
+\begin{mdframed}[backgroundcolor=green!6, linecolor=biogreen, linewidth=1.5pt]
+\section*{Biological Terms}
+\end{mdframed}
+
+\begin{description}[leftmargin=2cm, labelwidth=2cm]
+
+  \item[\textcolor{biogreen}{\textbf{Drosophila melanogaster}}]
+  The common fruit fly; a classical model organism in genetics and neuroscience. Its small body size, short lifespan, and fully sequenced genome make it ideal for connectomics research. The adult female brain is the subject of this simulation.
+
+  \item[\textcolor{biogreen}{\textbf{Connectome}}]
+  A complete map of all neurons and synaptic connections within a nervous system or brain region. The FlyWire FAFB v783 connectome used here contains 138,639 neurons and 15,091,983 weighted directed synaptic edges — the first complete adult-brain connectome of any animal.
+
+  \item[\textcolor{biogreen}{\textbf{Neuron}}]
+  The fundamental unit of neural computation. Each neuron integrates incoming synaptic inputs (conductance changes) and, when its membrane potential crosses a threshold, emits an action potential (``spike'') that propagates to downstream neurons.
+
+  \item[\textcolor{biogreen}{\textbf{Synapse}}]
+  A junction between two neurons through which a signal is transmitted. Chemical synapses release neurotransmitters that bind to postsynaptic receptors, changing ion conductances. In the LIF model, a synapse is represented by a signed weight $w_{ji}$ that modifies the postsynaptic conductance $g_j$.
+
+  \item[\textcolor{biogreen}{\textbf{Action Potential (Spike)}}]
+  A rapid, stereotyped electrical depolarisation that travels along an axon. In the LIF model it is represented as a discrete event that resets the membrane potential and triggers synaptic weight delivery after a propagation delay.
+
+  \item[\textcolor{biogreen}{\textbf{Membrane Potential ($v$)}}]
+  The electrical voltage difference across the neuronal cell membrane (inside vs.\ outside). At rest: $-52$\,mV. When it exceeds the threshold ($-45$\,mV) a spike is fired. After a spike it is reset to $v_{\text{reset}} = -52$\,mV.
+
+  \item[\textcolor{biogreen}{\textbf{Leaky Integrate-and-Fire (LIF)}}]
+  A simplified neuron model that captures the essential dynamics of membrane potential integration and spike generation without simulating ion channels explicitly. ``Leaky'' refers to the passive decay of $v$ toward $v_{\text{rest}}$ characterised by the time constant $\tau_m$.
+
+  \item[\textcolor{biogreen}{\textbf{Refractory Period}}]
+  A brief window ($t_{\text{rfc}} = 2.2$\,ms in this model) following a spike during which the neuron cannot fire again. It enforces a maximum firing rate and reflects the biological absolute refractory period caused by inactivated sodium channels.
+
+  \item[\textcolor{biogreen}{\textbf{Neurotransmitter}}}]
+  A chemical messenger released at a synapse. Determines whether the synapse is excitatory (depolarises the postsynaptic neuron) or inhibitory (hyperpolarises it). The model tracks: \textit{acetylcholine} (excitatory), \textit{glutamate} (excitatory), \textit{GABA} (inhibitory), \textit{dopamine}, \textit{serotonin}, \textit{octopamine}.
+
+  \item[\textcolor{biogreen}{\textbf{Descending Neuron (DN)}}]
+  Neurons in the brain that send axons down into the ventral nerve cord (analogous to the spinal cord) to modulate motor circuits. The firing balance between left- and right-side DNs is the signal that drives the CPG and ultimately turns and propels the fly.
+
+  \item[\textcolor{biogreen}{\textbf{Central Pattern Generator (CPG)}}]
+  A neural circuit (or mathematical model thereof) that autonomously produces rhythmic, patterned motor output without requiring continuous sensory feedback. The tripod CPG in FlyLab generates a 6-leg walking gait whose frequency and amplitude are modulated by DN drive.
+
+  \item[\textcolor{biogreen}{\textbf{Optic Lobe}}]
+  A major visual processing region of the insect brain (77,530 neurons in this connectome). Drives the \texttt{visual\_looming} preset which simulates an approaching object.
+
+  \item[\textcolor{biogreen}{\textbf{Sensory Afferents}}]
+  Neurons that carry sensory signals from the periphery (antennae, labellum, etc.) into the central brain. Correspond to the \texttt{sugar\_taste} and \texttt{antennal\_wind} presets.
+
+  \item[\textcolor{biogreen}{\textbf{Lesion}}]
+  Artificial silencing of a group of neurons, simulating a targeted ablation. In FlyLab, silencing the descending region drops the fly's speed from $\approx$54\,mm/s to $\approx$0.1\,mm/s, providing causal evidence of the brain--body coupling.
+
+  \item[\textcolor{biogreen}{\textbf{Soma}}]
+  The cell body of a neuron, where the nucleus resides. Soma 3D coordinates from the FlyWire annotations are used to place each neuron in the browser's 3D point cloud.
+
+  \item[\textcolor{biogreen}{\textbf{Poisson Stimulation}}]
+  A biologically realistic stimulus protocol where input spike trains are modelled as Poisson processes: the number of spikes in each time step $\Delta t$ is drawn from a Poisson distribution with rate $\lambda = r_{\text{stim}} \cdot \Delta t / 1000$. This mimics the stochastic nature of real sensory afferent activity.
+
+  \item[\textcolor{biogreen}{\textbf{EWMA Firing Rate}}]
+  Exponentially Weighted Moving Average of a neuron's spike train; provides a smooth, continuous estimate of the instantaneous firing rate. Updated each step as $\hat{r}_i \leftarrow \hat{r}_i \cdot e^{-\Delta t / \tau_r}$ plus a unit increment on each spike. Converted to Hz by multiplying by $1000 / \Delta t$.
+
+  \item[\textcolor{biogreen}{\textbf{FlyWire FAFB v783}}]
+  The Full Adult Female Brain (FAFB) electron-microscopy dataset, proofread to version 783 by the FlyWire community (Dorkenwald et al. 2024). It is the source of the connectome used throughout FlyLab.
+
+  \item[\textcolor{biogreen}{\textbf{NeuroMechFly v2}}]
+  A biologically detailed MuJoCo model of the adult \textit{Drosophila} body (Wang-Chen et al. 2024), providing accurate joint kinematics, mass distribution, and foot contact geometry for all six legs.
+
+\end{description}
+
+% ============================================================
+%  CHAPTER 6 — TECHNICAL GLOSSARY
+% ============================================================
+\chapter{Technical Keyword Glossary}
+
+\begin{mdframed}[backgroundcolor=blue!5, linecolor=techblue, linewidth=1.5pt]
+\section*{Technical Terms}
+\end{mdframed}
+
+\begin{description}[leftmargin=2cm, labelwidth=2cm]
+
+  \item[\textcolor{techblue}{\textbf{MuJoCo}}]
+  \textit{Multi-Joint dynamics with Contact}. A high-performance physics simulator used for robotics and biomechanics research. Provides accurate rigid-body dynamics, joint constraints, and contact forces. Version 3.9 is used; the NeuroMechFly MJCF model is loaded via the \texttt{flygym} library.
+
+  \item[\textcolor{techblue}{\textbf{MJCF}}]
+  MuJoCo XML Format. A declarative language for describing simulation models: bodies, joints, tendons, actuators, sensors, and rendering cameras.
+
+  \item[\textcolor{techblue}{\textbf{Numba / @njit}}]
+  A Just-In-Time compiler for Python that translates decorated functions into native machine code via LLVM. The \texttt{\_fused\_step} kernel achieves C-level throughput while remaining readable Python, enabling real-time simulation of 15M synapses on a laptop CPU.
+
+  \item[\textcolor{techblue}{\textbf{Compressed Sparse Row (CSR)}}]
+  A sparse matrix storage format using three arrays: \texttt{indptr} (row start offsets), \texttt{indices} (column/post-synaptic indices), and \texttt{data}/\texttt{weight}. Chosen because iterating outgoing synapses of neuron $i$ requires only a single contiguous memory access in \texttt{indices[indptr[i]:indptr[i+1]]}, maximising CPU cache efficiency.
+
+  \item[\textcolor{techblue}{\textbf{Ring Buffer}}]
+  A fixed-size circular array used to implement the $t_{\text{delay}} = 1.8$\,ms axonal delay. The buffer holds $\lceil t_{\text{delay}} / \Delta t \rceil = 9$ slots; each slot is an array of $N$ conductance increments waiting to be delivered. The pointer advances one slot per step.
+
+  \item[\textcolor{techblue}{\textbf{FastAPI}}]
+  A modern, high-performance Python web framework for building REST and WebSocket APIs with automatic OpenAPI documentation. Used for the simulation control API (\texttt{server.py}).
+
+  \item[\textcolor{techblue}{\textbf{WebSocket}}]
+  A full-duplex communication protocol over a single TCP connection. Used for the \texttt{/ws} endpoint that pushes binary simulation snapshots to the browser at up to 32\,Hz.
+
+  \item[\textcolor{techblue}{\textbf{Three.js}}]
+  A JavaScript library that abstracts WebGL for 3D rendering in the browser. Used to render the 138,639-neuron point cloud, apply the UnrealBloom post-processing glow effect, and handle mouse orbit/zoom camera controls.
+
+  \item[\textcolor{techblue}{\textbf{Parquet}}]
+  A columnar binary file format optimised for analytical workloads. \texttt{Connectivity\_783.parquet} stores the 15.1M synaptic edges; it is read with PyArrow, which supports efficient column-selective loading.
+
+  \item[\textcolor{techblue}{\textbf{NPZ (NumPy Compressed Archive)}}]
+  A ZIP file containing multiple \texttt{.npy} arrays. Used for \texttt{neurons.npz} (2.1\,MB) and \texttt{edges.npz} (122\,MB). Loaded with \texttt{np.load()}.
+
+  \item[\textcolor{techblue}{\textbf{uv}}]
+  A fast Python package manager and virtual-environment tool (written in Rust). \texttt{uv sync} resolves and installs all dependencies from \texttt{pyproject.toml} into a \texttt{.venv}; \texttt{uv run} executes commands inside that environment.
+
+  \item[\textcolor{techblue}{\textbf{PyProject.toml}}]
+  A PEP~518/621 standardised file declaring project metadata, dependencies, and entry points. The \texttt{[project.scripts]} section maps \texttt{flylab} to \texttt{flylab.\_\_main\_\_:main}.
+
+  \item[\textcolor{techblue}{\textbf{threading.Lock / threading.Event}}]
+  Python standard-library synchronisation primitives. The \texttt{Lock} protects the shared \texttt{Snapshot} object from concurrent read/write; the \texttt{Event} signals pause, run, and ready states between the simulation thread and the HTTP request handlers.
+
+  \item[\textcolor{techblue}{\textbf{Snapshot (Immutable DTO)}}]
+  A frozen Python dataclass capturing the complete simulation state at one point in time: brain time, wall clock Hz, per-region firing rates, spike sample, uint8 activity buffer, body state, and JPEG frame. Passed from the simulation thread to the web layer without further locking.
+
+  \item[\textcolor{techblue}{\textbf{Uvicorn}}]
+  An ASGI (Asynchronous Server Gateway Interface) server that runs the FastAPI application. Handles HTTP and WebSocket connections asynchronously using Python's \texttt{asyncio} event loop.
+
+  \item[\textcolor{techblue}{\textbf{msvcrt}}]
+  Windows-specific C runtime module providing \texttt{kbhit()} (non-blocking keyboard check) and \texttt{getwch()} (single-character read without echo). Used in \texttt{launch\_mujoco\_viewer.py} for real-time keyboard control without requiring the user to press Enter.
+
+  \item[\textcolor{techblue}{\textbf{JPEG Encoding}}]
+  The camera frame rendered by MuJoCo (RGB NumPy array) is encoded to JPEG in the simulation thread using Pillow before being placed in the Snapshot. This keeps encoding on the GL context's owning thread and reduces bandwidth from $\approx$2\,MB/frame (raw RGB) to $\approx$32\,KB/frame.
+
+  \item[\textcolor{techblue}{\textbf{OpenGL Context}}]
+  On macOS and some Linux configurations, a MuJoCo OpenGL context is bound to the thread that created it. Rendering from any other thread causes a permanent block. This constraint is why the entire simulation — brain integration, body stepping, camera rendering — runs inside a single dedicated thread.
+
+  \item[\textcolor{techblue}{\textbf{EWMA (Exponentially Weighted Moving Average)}}]
+  A low-pass filter applied to the binary spike train of each neuron to obtain a smooth firing-rate estimate. Decay coefficient: $\alpha = e^{-\Delta t / \tau_r}$ with $\tau_r = 100$\,ms.
+
+\end{description}
+
+% ============================================================
+%  CHAPTER 7 — RUNNING THE SIMULATION
+% ============================================================
+\chapter{Step-by-Step Execution Pipeline}
+
+\begin{tcolorbox}[colback=gray!6, colframe=black, title=Full Pipeline (Windows PowerShell), fonttitle=\bfseries]
+\begin{lstlisting}[style=pycode, language=bash, numbers=none]
+# Step 1 — Fetch raw data (~420 MB, one-time)
+python scripts/bootstrap_data.py
+
+# Step 2 — Install Python dependencies (~600 MB venv)
+uv sync
+
+# Step 3 — Build binary artifacts (~2 s)
+uv run python src/flylab/build_connectome.py
+# Expected output: done: 138,639 neurons, 15,091,983 edges
+
+# Step 4a — Launch web + MuJoCo simulation (browser dashboard)
+uv run flylab
+# Open http://127.0.0.1:8000
+
+# Step 4b — Launch native 3D desktop viewer (MuJoCo GUI)
+uv run python scripts/launch_mujoco_viewer.py
+# W=walk  A=left  D=right  S=stop  Q=quit
+
+# Step 5 — Verify everything (server must be running)
+uv run python scripts/verify_stack.py
+# Expected: ALL CHECKS PASSED
+\end{lstlisting}
+\end{tcolorbox}
+
+\section{Expected Timing}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Event} & \textbf{Duration} \\
+\midrule
+\texttt{uv sync} (first run, downloading) & $\approx 10$\,min \\
+\texttt{build\_connectome.py} & $\approx 2$\,s \\
+Server startup (Numba JIT + MuJoCo compile) & $\approx 15$\,s \\
+Brain simulation (driven, M5 Mac) & $0.12$--$0.35\times$ realtime \\
+Brain simulation (idle, M5 Mac) & $\approx 1.7\times$ realtime \\
+WebSocket stream rate & $27$--$31$\,Hz \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ============================================================
+%  CHAPTER 8 — CITATIONS
+% ============================================================
+\chapter{Scientific Citations}
+
+\begin{enumerate}
+  \item Dorkenwald et al.\ (2024). \textit{Neuronal wiring diagram of an adult brain.} Nature 634, 124--138. (FlyWire FAFB v783 connectome.)
+  \item Schlegel et al.\ (2024). \textit{Whole-brain annotation and multi-connectome cell typing of Drosophila.} Nature 634, 139--152. (Soma coordinates, neurotransmitter, cell-type annotations.)
+  \item Shiu et al.\ (2024). \textit{A leaky integrate-and-fire computational model based on the connectome of the entire adult Drosophila brain.} Nature 634, 210--219. (LIF neuron model equations and constants.)
+  \item Wang-Chen et al.\ (2024). \textit{NeuroMechFly v2: simulating embodied sensorimotor control in adult Drosophila.} Nature Methods 21, 2353--2362. (MuJoCo fly body and CPG controller.)
+  \item Kakaria \& de Bivort (2017). \textit{Ring Attractor Dynamics Emerge from a Spiking Model of the Entire Protocerebral Bridge.} Front.\ Behav.\ Neurosci. (LIF parameterisation basis.)
+\end{enumerate}
+
+\end{document}

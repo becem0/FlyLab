@@ -1,18 +1,12 @@
-"""Embodied Bitcraze Crazyflie 2 Drone: driven by Drosophila neural descending activity.
+"""Neural-commanded Bitcraze Crazyflie 2 drone simulation in MuJoCo.
 
-The fruit fly's central nervous system (CNS) descending neurons (DNs) modulate the
-quadrotor thrust, orientation, and flight dynamics. Left/right descending neuron firing
-rates map to drone collective thrust and differential yaw/roll steering:
-
-    left/right descending-neuron firing rate -> thrust + turn bias (Crazyflie 2 actuators)
-
-Rates originate from the live LIF connectome simulation (FlyLab brain engine), allowing
-the Drosophila brain to directly pilot the Bitcraze Crazyflie 2 quadrotor drone in MuJoCo.
+Descending-neuron activity provides the forward and turn commands. A separate inner
+stabilizer holds altitude and attitude without planning or overriding the flight path.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 import mujoco
@@ -22,24 +16,21 @@ MODEL_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "models" /
 
 @dataclass
 class BodyState:
-    """Current state of the Crazyflie 2 drone piloted by the neural network."""
+    """Current neural-commanded and stabilized flight state."""
 
     position: tuple[float, float, float] = (0.0, 0.0, 0.5)
     heading_deg: float = 0.0
+    commanded_heading_deg: float = 0.0
     speed_mm_s: float = 0.0
     distance_mm: float = 0.0
     turn_bias: float = 0.0
     drive: float = 0.0
-    contacts: list[bool] = field(default_factory=lambda: [True] * 4)
-    leg_phases: list[float] = field(default_factory=lambda: [0.0] * 4)
-    behavior: str = "hovering"
+    behavior: str = "stabilized / no command"
     sim_time_s: float = 0.0
 
 
 class FlyBody:
-    """MuJoCo Bitcraze Crazyflie 2 Drone wrapper controlled by descending neural drive."""
-
-    ROTOR_NAMES = ("front_right", "rear_right", "rear_left", "front_left")
+    """MuJoCo Crazyflie wrapper with neural flight commands and a stability controller."""
 
     def __init__(
         self,
@@ -58,8 +49,13 @@ class FlyBody:
         else:
             raise FileNotFoundError(f"Crazyflie model file not found at {MODEL_PATH}")
 
+        self._body_id = mujoco.mj_name2id(
+            self.mj_model, mujoco.mjtObj.mjOBJ_BODY, "crazyflie"
+        )
         self.mj_model.opt.timestep = timestep
         self.mj_data = mujoco.MjData(self.mj_model)
+        self._mass = float(np.sum(self.mj_model.body_mass))
+        self._commanded_heading = 0.0
 
         # Offscreen Renderer setup for tracking camera
         self.camera_res = camera_res
@@ -72,11 +68,10 @@ class FlyBody:
         self._speed = 0.0
         self.state = BodyState()
         self._last_frame: np.ndarray | None = None
-        self._rotor_angles = np.zeros(4, dtype=float)
 
     # ------------------------------------------------------------------ helpers
     def _get_position(self) -> np.ndarray:
-        return np.asarray(self.mj_data.qpos[:3], dtype=float)
+        return np.asarray(self.mj_data.qpos[:3], dtype=float).copy()
 
     def _heading_deg(self) -> float:
         # Extract quaternion (w, x, y, z) from qpos[3:7]
@@ -88,9 +83,59 @@ class FlyBody:
         fwd_y = 2.0 * (x * y + w * z)
         return float(np.degrees(np.arctan2(fwd_y, fwd_x)))
 
+    def _euler_angles(self) -> tuple[float, float, float]:
+        w, x, y, z = self.mj_data.qpos[3:7]
+        roll = np.arctan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y))
+        sin_pitch = np.clip(2.0 * (w * y - z * x), -1.0, 1.0)
+        pitch = np.arcsin(sin_pitch)
+        yaw = np.arctan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+        return float(roll), float(pitch), float(yaw)
+
+    @staticmethod
+    def _angle_error(target: float, current: float) -> float:
+        return float(np.arctan2(np.sin(target - current), np.cos(target - current)))
+
+    def _stabilization_step(self) -> None:
+        """Apply neural movement commands and stabilize altitude and attitude."""
+        position = self._get_position()
+        velocity = self.mj_data.qvel[:3].copy()
+        roll, pitch, yaw = self._euler_angles()
+        turn_strength = min(1.0, self.state.drive)
+        turn_rate = np.clip(
+            self.state.turn_bias * turn_strength * 3.0, -1.2, 1.2
+        )
+        self._commanded_heading += turn_rate * self.timestep
+        self._commanded_heading = float(
+            np.arctan2(np.sin(self._commanded_heading), np.cos(self._commanded_heading))
+        )
+
+        forward_acceleration = 0.55 * self.state.drive
+        desired_acceleration = np.array([
+            np.cos(yaw) * forward_acceleration - 0.8 * velocity[0],
+            np.sin(yaw) * forward_acceleration - 0.8 * velocity[1],
+            np.clip(4.0 * (0.5 - position[2]) - 2.5 * velocity[2], -2.0, 2.0),
+        ])
+        desired_acceleration[:2] = np.clip(desired_acceleration[:2], -1.2, 1.2)
+        desired_acceleration[2] = np.clip(desired_acceleration[2], -2.0, 2.0)
+
+        rotation = self.mj_data.xmat[self._body_id].reshape(3, 3)
+        angular_velocity = rotation @ self.mj_data.qvel[3:6]
+        desired_torque = np.array([
+            -0.0010 * roll - 0.00025 * angular_velocity[0],
+            -0.0010 * pitch - 0.00025 * angular_velocity[1],
+            0.0004 * self._angle_error(self._commanded_heading, yaw)
+            - 0.00012 * angular_velocity[2],
+        ])
+        self.mj_data.xfrc_applied[self._body_id, :3] = self._mass * (
+            desired_acceleration + np.array([0.0, 0.0, 9.81])
+        )
+        self.mj_data.xfrc_applied[self._body_id, 3:6] = desired_torque
+        self.mj_data.ctrl[:] = 0.0
+        self.state.commanded_heading_deg = float(np.degrees(self._commanded_heading))
+
     # -------------------------------------------------------------------- drive
     def set_descending_drive(self, left_hz: float, right_hz: float, reference_hz: float = 12.0) -> None:
-        """Translate left/right descending neural rates into Crazyflie 2 motor thrusts."""
+        """Map left/right descending activity to forward and turn commands."""
         left = max(0.0, float(left_hz))
         right = max(0.0, float(right_hz))
         total = left + right
@@ -100,37 +145,18 @@ class FlyBody:
 
         self.state.drive = drive
         self.state.turn_bias = bias
-
-        # Crazyflie 2 mass = 0.027 kg -> hover gravity force = 0.027 * 9.81 = 0.265 N (~0.066 N per rotor)
-        hover_thrust = 0.06625
-
         if drive < 0.12:
-            # Idle / landed state
-            base_t = hover_thrust * 0.4
-            self.state.behavior = "landed / idle"
+            self.state.behavior = "stabilized / no command"
         elif abs(bias) > 0.35:
-            base_t = hover_thrust * (0.98 + 0.25 * drive)
-            self.state.behavior = "steering right" if bias > 0 else "steering left"
-        elif drive > 1.0:
-            base_t = hover_thrust * (1.1 + 0.35 * drive)
-            self.state.behavior = "fast autonomous flight"
+            self.state.behavior = "neural turn command"
         else:
-            base_t = hover_thrust * (1.0 + 0.15 * drive)
-            self.state.behavior = "hovering / inspecting"
-
-        # Apply differential motor thrust for 4 rotors
-        # Motors: m1 (Front-Right), m2 (Rear-Right), m3 (Rear-Left), m4 (Front-Left)
-        t_fr = base_t * (1.0 - 0.3 * bias)
-        t_rr = base_t * (1.0 - 0.3 * bias)
-        t_rl = base_t * (1.0 + 0.3 * bias)
-        t_fl = base_t * (1.0 + 0.3 * bias)
-
-        self.mj_data.ctrl[:] = [t_fr, t_rr, t_rl, t_fl]
+            self.state.behavior = "neural forward command"
 
     # --------------------------------------------------------------------- step
     def step(self, n_steps: int = 1) -> bool:
         """Step the MuJoCo simulation of the Crazyflie 2 drone."""
         for _ in range(n_steps):
+            self._stabilization_step()
             mujoco.mj_step(self.mj_model, self.mj_data)
 
         pos = self._get_position()
@@ -140,17 +166,11 @@ class FlyBody:
         self._distance += float(np.linalg.norm(delta[:2]) * 1000.0)  # mm
         self._prev_pos = pos
 
-        # Update rotor spin visual phases
-        self._rotor_angles += (0.5 + self.state.drive) * np.array([1.0, -1.0, 1.0, -1.0])
-        self._rotor_angles %= (2 * np.pi)
-
         st = self.state
         st.position = (float(pos[0]), float(pos[1]), float(pos[2]))
         st.heading_deg = self._heading_deg()
         st.speed_mm_s = self._speed
         st.distance_mm = self._distance
-        st.contacts = [t > 0.01 for t in self.mj_data.ctrl[:4]]
-        st.leg_phases = [float(a) for a in self._rotor_angles]
         st.sim_time_s = float(self.mj_data.time)
 
         return True
@@ -173,6 +193,9 @@ class FlyBody:
         self._prev_pos = self._get_position()
         self._distance = 0.0
         self._speed = 0.0
+        self._commanded_heading = 0.0
+        self.mj_data.ctrl[:] = 0.0
+        self.mj_data.xfrc_applied[:] = 0.0
         self.state = BodyState()
 
     def close(self) -> None:

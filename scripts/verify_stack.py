@@ -31,7 +31,15 @@ async def main():
     m = get("/api/meta")
     print(f"meta: {m['n_neurons']:,} neurons, {m['n_edges']:,} edges, body={m['has_body']}")
     assert m["n_neurons"] == 138639 and m["n_edges"] == 15091983
+    assert m["default_preset"] == "neural_exploration"
     async with websockets.connect("ws://127.0.0.1:8000/ws", max_size=64*1024*1024) as ws:
+        await asyncio.sleep(2.6)
+        initial = await latest(ws)
+        assert initial["stimulus"] == "neural_exploration"
+        assert initial["body"]["behavior"] == "neural forward command", \
+            "default sensory-driven brain activity did not command flight"
+        assert initial["body"]["speed_mm_s"] > 5.0, \
+            "drone remained idle under the default neural exploration stimulus"
         results = {}
         for name in ["rest", "visual_looming", "sugar_taste", "walk_command", "turn_left"]:
             post("/api/preset", {"name": name})
@@ -43,14 +51,18 @@ async def main():
                              h["n_jpeg"])
             print(f"  {name:15s} rt={results[name][0]}x  {results[name][1]:13s} "
                   f"{results[name][2]:6.1f} mm/s  peak={top}@{results[name][4]}Hz  jpeg={h['n_jpeg']}B")
-        # Causality: lesioning descending output must stop the fly.
+        # Descending output commands movement; stabilization alone should not move it.
         post("/api/preset", {"name": "walk_command"}); await asyncio.sleep(3.0)
         before = (await latest(ws))["body"]
         post("/api/silence", {"region": "descending", "silenced": True}); await asyncio.sleep(4.0)
         after = (await latest(ws))["body"]
-        print(f"  lesion: {before['speed_mm_s']:.1f} -> {after['speed_mm_s']:.1f} mm/s "
+        print(f"  descending lesion: {before['speed_mm_s']:.1f} -> "
+              f"{after['speed_mm_s']:.1f} mm/s "
               f"({before['behavior']} -> {after['behavior']})")
-        assert after["speed_mm_s"] < before["speed_mm_s"] / 3, "lesion had no effect"
+        assert before["behavior"] != "stabilized / no command", "walk command produced no flight command"
+        assert after["behavior"] == "stabilized / no command", "lesioned descending neurons still commanded motion"
+        assert after["speed_mm_s"] < before["speed_mm_s"] * 0.8, \
+            "neural command had no effect on movement"
         post("/api/silence/clear", {})
         # Neuron inspect + direct stimulation
         n = get("/api/neuron/1523")

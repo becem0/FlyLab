@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>FlyLab — Drosophila Neural-Piloted Bitcraze Crazyflie 2 Drone</title>
+<title>FlyLab — Neural-Controlled Crazyflie Drone Simulation</title>
 <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -15,30 +15,27 @@
   </div>
   <div class="stats" role="status" aria-live="polite">
     <div class="stat"><span class="k">brain clock</span><span class="v" id="stat-time">0 ms</span></div>
-    <div class="stat"><span class="k">speed</span><span class="v" id="stat-rt">0.00&times;</span></div>
+    <div class="stat"><span class="k">brain realtime</span><span class="v" id="stat-rt">0.00&times;</span></div>
     <div class="stat"><span class="k">spikes/s</span><span class="v" id="stat-spikes">0</span></div>
     <div class="stat"><span class="k">stream</span><span class="v" id="stat-hz">0 Hz</span></div>
   </div>
 </header>
 
 <main class="layout">
-  <section class="panel fly-panel">
+  <section class="panel drone-panel">
     <div class="panel-head">
-      <h2>Bitcraze Crazyflie 2 Drone</h2>
-      <span class="badge" id="behavior-badge">hovering</span>
+      <h2>Crazyflie 2 Drone Flight</h2>
+      <span class="badge" id="behavior-badge">stabilized / no command</span>
     </div>
-    <div class="viewport fly-viewport">
-      <img id="fly-frame" alt="Physics view of the Bitcraze Crazyflie 2 drone piloted by Drosophila nervous system" />
-      <div class="fly-overlay">
-        <div class="legs" id="legs" aria-label="Motor Rotor Status"></div>
-      </div>
+    <div class="viewport drone-viewport">
+      <img id="drone-frame" alt="MuJoCo physics view of the neural-commanded Crazyflie 2 drone" />
     </div>
-    <dl class="readout" id="body-readout"></dl>
+    <dl class="readout" id="drone-readout"></dl>
   </section>
 
   <section class="panel brain-panel">
     <div class="panel-head">
-      <h2>Drosophila Brain Activity</h2>
+      <h2>Connectome Activity · Flight Commands</h2>
       <div class="panel-tools">
         <label class="chk"><input type="checkbox" id="opt-spin" checked /> auto-rotate</label>
         <label class="chk"><input type="checkbox" id="opt-trails" checked /> spike flashes</label>
@@ -63,7 +60,7 @@
   </section>
 
   <section class="panel control-panel">
-    <div class="panel-head"><h2>Drone Control Experiment</h2></div>
+    <div class="panel-head">    <h2>Brain &amp; Flight Input</h2></div>
     <div class="presets" id="presets"></div>
     <div class="control-row">
       <label for="speed">simulation speed</label>
@@ -75,7 +72,7 @@
       <button id="btn-reset" class="btn">reset</button>
       <button id="btn-unsilence" class="btn subtle">clear lesions</button>
     </div>
-    <p class="note" id="lesion-note">Click a region name to lesion it (silence its output) and watch how the Bitcraze Crazyflie 2 drone responds.</p>
+    <p class="note" id="lesion-note">Descending-neuron activity commands forward motion and turns. The stabilizer only holds altitude and attitude; no route is preprogrammed.</p>
     <p class="source" id="source"></p>
   </section>
 </main>

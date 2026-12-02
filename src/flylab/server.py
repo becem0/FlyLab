@@ -25,7 +25,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
-from .engine import STIM_PRESETS, EngineConfig, SimulationEngine
+from .engine import DEFAULT_PRESET, STIM_PRESETS, EngineConfig, SimulationEngine
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
@@ -46,7 +46,7 @@ async def _startup() -> None:
     global engine
     engine = SimulationEngine(EngineConfig())
     engine.start()
-    engine.apply_preset("rest")
+    engine.apply_preset(DEFAULT_PRESET)
 
 
 @app.on_event("shutdown")
@@ -71,6 +71,7 @@ async def api_meta() -> dict:
             k: {"label": v["label"], "description": v["description"]}
             for k, v in STIM_PRESETS.items()
         },
+        "default_preset": DEFAULT_PRESET,
         "params": {
             "dt_ms": eng.brain.p.dt,
             "v_rest": eng.brain.p.v_rest,

@@ -4,7 +4,7 @@
  * Two live views share one WebSocket:
  *   - a WebGL point cloud of all 138,639 neurons, where each point brightens
  *     with that neuron's firing rate (the "glowing brain")
- *   - the MuJoCo camera view of the fly, streamed as JPEG frames
+ *   - the MuJoCo camera view of the neural-commanded Crazyflie drone, streamed as JPEG frames
  *
  * Activity arrives as one uint8 per neuron per tick, uploaded straight into a
  * GPU attribute. Doing this in JSON would be ~40x the bytes and would stall the
@@ -481,7 +481,7 @@ function connect() {
 function showFrame(bytes) {
   const blob = new Blob([bytes], { type: "image/jpeg" });
   const url = URL.createObjectURL(blob);
-  const img = el("fly-frame");
+  const img = el("drone-frame");
   img.src = url;
   if (state.lastFrameUrl) URL.revokeObjectURL(state.lastFrameUrl);
   state.lastFrameUrl = url;
@@ -541,29 +541,17 @@ function renderRegions(rates) {
 function renderBody(body) {
   if (!body || !Object.keys(body).length) return;
   el("behavior-badge").textContent = body.behavior ?? "—";
-  const legs = el("legs");
-  if (!legs.children.length) {
-    for (let i = 0; i < 4; i += 1) {
-      const d = document.createElement("div");
-      d.className = "leg";
-      d.title = ["Front Right Motor (M1)", "Rear Right Motor (M2)", "Rear Left Motor (M3)", "Front Left Motor (M4)"][i];
-      legs.appendChild(d);
-    }
-  }
-  (body.contacts ?? []).forEach((active, i) => {
-    const cell = legs.children[i];
-    if (cell) cell.classList.toggle("down", Boolean(active));
-  });
 
   const rows = [
-    ["drone speed", `${(body.speed_mm_s ?? 0).toFixed(1)} mm/s`],
-    ["flight dist", `${(body.distance_mm ?? 0).toFixed(1)} mm`],
+    ["flight speed", `${(body.speed_mm_s ?? 0).toFixed(1)} mm/s`],
+    ["flight distance", `${(body.distance_mm ?? 0).toFixed(1)} mm`],
+    ["altitude", `${((body.position?.[2] ?? 0) * 100).toFixed(1)} cm`],
     ["heading", `${(body.heading_deg ?? 0).toFixed(0)}\u00b0`],
-    ["descending drive", (body.drive ?? 0).toFixed(2)],
-    ["turn bias", (body.turn_bias ?? 0).toFixed(2)],
-    ["drone clock", `${(body.sim_time_s ?? 0).toFixed(2)} s`],
+    ["command heading", `${(body.commanded_heading_deg ?? 0).toFixed(0)}\u00b0`],
+    ["neural drive / turn", `${(body.drive ?? 0).toFixed(2)} / ${(body.turn_bias ?? 0).toFixed(2)}`],
+    ["flight time", `${(body.sim_time_s ?? 0).toFixed(2)} s`],
   ];
-  el("body-readout").innerHTML = rows
+  el("drone-readout").innerHTML = rows
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
     .join("");
 }
@@ -582,7 +570,7 @@ function buildPresets() {
   const box = el("presets");
   for (const [key, info] of Object.entries(state.meta.presets)) {
     const b = document.createElement("button");
-    b.className = "preset" + (key === "rest" ? " active" : "");
+    b.className = "preset" + (key === state.meta.default_preset ? " active" : "");
     b.textContent = info.label;
     b.title = info.description;
     b.addEventListener("click", async () => {
@@ -646,7 +634,7 @@ async function main() {
   el("source").textContent =
     `${state.meta.source.connectome} · ${state.meta.source.model}`;
   if (!state.meta.has_body) {
-    el("behavior-badge").textContent = "body offline";
+    el("behavior-badge").textContent = "drone offline";
   }
   buildPresets();
   wireControls();

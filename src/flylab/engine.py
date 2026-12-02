@@ -28,6 +28,8 @@ from .brain import BrainSimulation, LIFParams
 
 # Named stimulus presets. Each maps to a selector over the annotation metadata,
 # so the UI can offer meaningful experiments instead of raw neuron IDs.
+DEFAULT_PRESET = "neural_exploration"
+
 STIM_PRESETS: dict[str, dict[str, Any]] = {
     "rest": {
         "label": "Rest",
@@ -35,6 +37,13 @@ STIM_PRESETS: dict[str, dict[str, Any]] = {
         "region": None,
         "count": 0,
         "rate": 0.0,
+    },
+    "neural_exploration": {
+        "label": "Neural exploration",
+        "description": "Drive sensory neurons; the connectome's descending output controls the drone.",
+        "region": "sensory",
+        "count": 800,
+        "rate": 180.0,
     },
     "visual_looming": {
         "label": "Looming visual stimulus",
@@ -59,15 +68,15 @@ STIM_PRESETS: dict[str, dict[str, Any]] = {
         "offset": 4000,
     },
     "walk_command": {
-        "label": "Descending walk command",
-        "description": "Drive descending neurons directly: the brain telling the legs to go.",
+        "label": "Descending flight command",
+        "description": "Drive descending neurons directly to command forward flight.",
         "region": "descending",
         "count": 400,
         "rate": 160.0,
     },
     "turn_left": {
         "label": "Left turn command",
-        "description": "Drive left-side descending neurons only, steering the fly.",
+        "description": "Drive left-side descending neurons only to command a turn.",
         "region": "descending",
         "count": 300,
         "rate": 170.0,
@@ -75,7 +84,7 @@ STIM_PRESETS: dict[str, dict[str, Any]] = {
     },
     "turn_right": {
         "label": "Right turn command",
-        "description": "Drive right-side descending neurons only.",
+        "description": "Drive right-side descending neurons only to command a turn.",
         "region": "descending",
         "count": 300,
         "rate": 170.0,
@@ -109,7 +118,7 @@ class Snapshot:
     activity: np.ndarray | None = None
     spike_sample: np.ndarray | None = None
     body: dict[str, Any] = field(default_factory=dict)
-    stimulus: str = "rest"
+    stimulus: str = DEFAULT_PRESET
     silenced_count: int = 0
     frame_jpeg: bytes | None = None
 
@@ -129,7 +138,7 @@ class SimulationEngine:
         self._paused = threading.Event()
         self._ready = threading.Event()
         self._seq = 0
-        self._current_stim = "rest"
+        self._current_stim = DEFAULT_PRESET
         self._speed_scale = 1.0
         self._commands: deque = deque()
         self._frame_jpeg: bytes | None = None
@@ -203,6 +212,20 @@ class SimulationEngine:
 
     def clear_silenced(self) -> None:
         self._submit(self.brain.clear_silenced)
+
+    def descending_drive_rates_hz(self) -> tuple[float, float]:
+        """Return left/right descending output, excluding silenced neurons."""
+        rates = []
+        for indices in (self._dn_left, self._dn_right):
+            live = indices[~self.brain.silenced_mask[indices]]
+            rate = 0.0
+            if live.size:
+                rate = float(
+                    self.brain.rate_ewma[live].sum()
+                    / indices.size * self._rate_to_hz
+                )
+            rates.append(rate)
+        return rates[0], rates[1]
 
     def reset(self) -> None:
         def _do() -> None:
@@ -287,19 +310,7 @@ class SimulationEngine:
 
             # Descending drive -> body. Rates are per-neuron means in Hz.
             if self.body is not None:
-                left = right = 0.0
-                # A lesioned neuron still spikes, but its output never reaches
-                # the ventral nerve cord, so it must not drive the legs either.
-                if self._dn_left.size:
-                    live = self._dn_left[~self.brain.silenced_mask[self._dn_left]]
-                    if live.size:
-                        left = float(self.brain.rate_ewma[live].sum()
-                                     / self._dn_left.size * self._rate_to_hz)
-                if self._dn_right.size:
-                    live = self._dn_right[~self.brain.silenced_mask[self._dn_right]]
-                    if live.size:
-                        right = float(self.brain.rate_ewma[live].sum()
-                                      / self._dn_right.size * self._rate_to_hz)
+                left, right = self.descending_drive_rates_hz()
                 self.body.set_descending_drive(left, right)
                 body_steps = int(round(steps * self.brain.p.dt * 1e-3
                                        / self.body.timestep))
@@ -357,12 +368,11 @@ class SimulationEngine:
         return {
             "position": [round(v, 3) for v in s.position],
             "heading_deg": round(s.heading_deg, 1),
+            "commanded_heading_deg": round(s.commanded_heading_deg, 1),
             "speed_mm_s": round(s.speed_mm_s, 2),
             "distance_mm": round(s.distance_mm, 2),
             "turn_bias": round(s.turn_bias, 3),
             "drive": round(s.drive, 3),
-            "contacts": s.contacts,
-            "leg_phases": [round(p, 3) for p in s.leg_phases],
             "behavior": s.behavior,
             "sim_time_s": round(s.sim_time_s, 3),
         }

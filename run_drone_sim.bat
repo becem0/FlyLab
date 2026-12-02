@@ -8,7 +8,7 @@ cd /d "%~dp0"
 cls
 echo ================================================================
 echo    Bitcraze Crazyflie 2 Drone - MuJoCo Simulation Launcher
-echo    (Piloted by Drosophila Neural Network & Plant Anomaly E-Nose)
+echo    (Neural flight commands with altitude and attitude stabilization)
 echo ================================================================
 echo.
 echo Select an option to run:

@@ -1,0 +1,123 @@
+<mujoco model="quad_drone">
+  <!--
+    Quadrotor drone model — FlyLab RL Demo
+    Units: meters, kg, seconds
+    Configuration: X-frame, ~1 kg AUW
+    Rotors: FL=CCW(green), FR=CW(red), BL=CW(red), BR=CCW(green)
+  -->
+  <compiler autolimits="true"/>
+  <option gravity="0 0 -9.81" timestep="0.002" integrator="RK4"/>
+
+  <asset>
+    <texture name="grid" type="2d" builtin="checker"
+             width="512" height="512"
+             rgb1="0.25 0.25 0.25" rgb2="0.32 0.32 0.32"/>
+    <material name="floor_mat" texture="grid" texrepeat="20 20"
+              reflectance="0.05" specular="0.1" shininess="0.1"/>
+  </asset>
+
+  <worldbody>
+    <light name="sun" diffuse=".9 .9 .85" pos="0 0 30"
+           dir="0 0 -1" castshadow="true"/>
+    <light name="fill" diffuse=".3 .3 .4" pos="15 -10 20"
+           dir="-1 0.5 -1" castshadow="false"/>
+
+    <!-- Ground plane -->
+    <geom name="floor" type="plane" size="60 60 0.1"
+          material="floor_mat" friction="0.8 0.1 0.1"
+          rgba="1 1 1 1"/>
+
+    <!-- ═══ DRONE BODY ═══════════════════════════════════════════ -->
+    <body name="drone" pos="0 0 2.0">
+      <freejoint name="root"/>
+
+      <!-- Central hull -->
+      <geom name="hull_top"    type="box" size="0.09 0.09 0.018"
+            pos="0 0 0.012" rgba="0.15 0.22 0.78 1" mass="0.45"/>
+      <geom name="hull_bottom" type="box" size="0.07 0.07 0.012"
+            pos="0 0 -0.015" rgba="0.10 0.14 0.55 1" mass="0.15"/>
+
+      <!-- Camera / nose indicator (orange, faces +X) -->
+      <geom name="nose" type="box" size="0.028 0.014 0.014"
+            pos="0.1 0 0.004" rgba="1.0 0.55 0.05 1" mass="0.0"
+            contype="0" conaffinity="0"/>
+
+      <!-- Arms — X configuration  (FL/BR, FR/BL) -->
+      <geom name="arm_fl" type="capsule"
+            fromto="0.015 0.015 0  0.195 0.195 0"
+            size="0.013" rgba="0.35 0.35 0.38 1" mass="0.04"/>
+      <geom name="arm_fr" type="capsule"
+            fromto="0.015 -0.015 0  0.195 -0.195 0"
+            size="0.013" rgba="0.35 0.35 0.38 1" mass="0.04"/>
+      <geom name="arm_bl" type="capsule"
+            fromto="-0.015 0.015 0  -0.195 0.195 0"
+            size="0.013" rgba="0.35 0.35 0.38 1" mass="0.04"/>
+      <geom name="arm_br" type="capsule"
+            fromto="-0.015 -0.015 0  -0.195 -0.195 0"
+            size="0.013" rgba="0.35 0.35 0.38 1" mass="0.04"/>
+
+      <!-- Motor mounts -->
+      <geom name="mt_fl" type="cylinder" size="0.026 0.016"
+            pos="0.195 0.195 0.01"  rgba="0.18 0.18 0.18 1" mass="0.03"/>
+      <geom name="mt_fr" type="cylinder" size="0.026 0.016"
+            pos="0.195 -0.195 0.01" rgba="0.18 0.18 0.18 1" mass="0.03"/>
+      <geom name="mt_bl" type="cylinder" size="0.026 0.016"
+            pos="-0.195 0.195 0.01" rgba="0.18 0.18 0.18 1" mass="0.03"/>
+      <geom name="mt_br" type="cylinder" size="0.026 0.016"
+            pos="-0.195 -0.195 0.01" rgba="0.18 0.18 0.18 1" mass="0.03"/>
+
+      <!-- Propellers: green=CCW (FL,BR)  red=CW (FR,BL) -->
+      <geom name="prop_fl" type="cylinder" size="0.135 0.004"
+            pos="0.195 0.195 0.028"
+            rgba="0.08 0.88 0.12 0.70"
+            contype="0" conaffinity="0" mass="0.018"/>
+      <geom name="prop_fr" type="cylinder" size="0.135 0.004"
+            pos="0.195 -0.195 0.028"
+            rgba="0.88 0.10 0.10 0.70"
+            contype="0" conaffinity="0" mass="0.018"/>
+      <geom name="prop_bl" type="cylinder" size="0.135 0.004"
+            pos="-0.195 0.195 0.028"
+            rgba="0.88 0.10 0.10 0.70"
+            contype="0" conaffinity="0" mass="0.018"/>
+      <geom name="prop_br" type="cylinder" size="0.135 0.004"
+            pos="-0.195 -0.195 0.028"
+            rgba="0.08 0.88 0.12 0.70"
+            contype="0" conaffinity="0" mass="0.018"/>
+
+      <!-- Landing gear legs -->
+      <geom name="lg_fl" type="capsule"
+            fromto="0.11 0.11 -0.03  0.11 0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+      <geom name="lg_fr" type="capsule"
+            fromto="0.11 -0.11 -0.03  0.11 -0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+      <geom name="lg_bl" type="capsule"
+            fromto="-0.11 0.11 -0.03  -0.11 0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+      <geom name="lg_br" type="capsule"
+            fromto="-0.11 -0.11 -0.03  -0.11 -0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+
+      <!-- Landing skids -->
+      <geom name="skid_l" type="capsule"
+            fromto="0.11 0.11 -0.12  -0.11 0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+      <geom name="skid_r" type="capsule"
+            fromto="0.11 -0.11 -0.12  -0.11 -0.11 -0.12"
+            size="0.009" rgba="0.28 0.28 0.28 1" mass="0.01"/>
+
+      <!-- Forward-facing FPV Camera (on nose, facing +X) -->
+      <camera name="fpv_cam" pos="0.13 0 0.012"
+              xyaxes="0 -1 0  0 0 1" fovy="85"/>
+
+      <!-- Thrust sites (force applied here by controller) -->
+      <site name="s_fl" pos=" 0.195  0.195 0.028" size="0.01"/>
+      <site name="s_fr" pos=" 0.195 -0.195 0.028" size="0.01"/>
+      <site name="s_bl" pos="-0.195  0.195 0.028" size="0.01"/>
+      <site name="s_br" pos="-0.195 -0.195 0.028" size="0.01"/>
+    </body>
+  </worldbody>
+
+  <!-- No MuJoCo actuators — thrust applied via xfrc_applied in Python -->
+
+</mujoco>

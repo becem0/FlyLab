@@ -1,0 +1,122 @@
+========================================================================
+  FLYLAB -> ESP32-S3 SHRINKING & EXPORT GUIDE
+========================================================================
+
+1. WHY WE HAD TO SHRINK THE BRAIN
+---------------------------------
+The full Drosophila connectome in data/derived/ has:
+  - 138,639 neurons
+  - 15,091,983 synaptic edges
+  - ~122 MB just for edges.npz (and ~180+ MB in RAM)
+
+An ESP32-S3 only has:
+  - 512 KB of fast internal SRAM
+  - 4 to 16 MB of Flash (and typically 2 to 8 MB PSRAM)
+
+So the full brain cannot fit on an ESP32-S3. To run on the drone's
+microcontroller, we extracted a compact, working sub-connectome and
+quantized its data into C arrays.
+
+
+2. WHAT WAS KEPT (THE PRUNED SUB-CONNECTOME)
+--------------------------------------------
+Script used: scripts/export_esp32_brain.py
+
+Instead of keeping all 8 brain regions (like the 77,530 optic_lobe
+neurons), we kept only the sensorimotor + reward circuit needed for a
+drone:
+  - 250 Left  visual_projection neurons  (camera left input)
+  - 250 Right visual_projection neurons  (camera right input)
+  - 900 strongest central interneurons   (bridge between vision & steering)
+  - 200 Left  descending neurons (DN)    (left steering output)
+  - 200 Right descending neurons (DN)    (right steering output)
+  - 150 dopamine neurons                 (reward / RL signal)
+
+Note: 16 dopamine neurons overlapped with the other groups, so the
+exact total is:
+  - 1,934 neurons   (down from 138,639  ->  ~98.6% reduction)
+  - 97,385 synapses (down from 15,091,983 -> ~99.4% reduction)
+
+
+3. HOW IT WAS SHRUNK (4 SIMPLE STEPS)
+-------------------------------------
+Step A - Neuron Ranking & Selection
+  Each neuron was scored by its total incoming/outgoing synaptic weight.
+  We kept the strongest 250 left/right visual_projection neurons,
+  200 left/right descending neurons, 150 dopamine neurons, and the
+  900 central hub neurons most strongly connected to those seeds.
+
+Step B - Synapse Pruning & Re-indexing
+  Only edges connecting two kept neurons with |weight| >= 2.0 were kept
+  (97,385 edges). All kept neurons were re-numbered from 0 to 1,933.
+
+Step C - Quantization (Making Every Number Smaller)
+  - Neuron indices: shrunk from 32-bit int (4 bytes) to uint16_t
+    (2 bytes, enough for up to 65,535 neurons).
+  - Synaptic weights: shrunk from 32-bit float (4 bytes) to int8_t
+    (1 byte, range -127 to +127) plus one float scale constant
+    (FLY_WEIGHT_SCALE).
+  - CSR offsets (FLY_INDPTR): stored as uint32_t (4 bytes per neuron).
+
+Step D - Porting the Neuron Math to C99
+  The Numba LIF (Leaky Integrate-and-Fire) kernel from src/flylab/brain.py
+  was ported to plain C (esp32/fly_brain_lif.c and esp32/fly_brain_lif.h)
+  using the exact same Shiu et al. (2024) parameters:
+    * v_rest  = -52.0 mV
+    * v_th    = -45.0 mV
+    * tau_m   =  20.0 ms (membrane decay)
+    * tau_s   =   5.0 ms (synapse decay)
+    * t_rfc   =   2.2 ms (refractory period)
+    * delay   =   1.8 ms (9 steps at dt = 0.2 ms)
+    * w_syn   =   0.275
+
+
+4. EXACT ESP32-S3 MEMORY FOOTPRINT
+----------------------------------
+After shrinking and quantizing:
+  - Flash (const CSR arrays & indices in fly_brain_data.h) : 294.9 KB
+  - SRAM  (live neuron voltages, conductances & ring buffer): 105.8 KB
+
+Because 105.8 KB is well under the ESP32-S3's 512 KB internal SRAM,
+the entire spiking network runs in fast internal RAM without needing
+PSRAM.
+
+
+5. GENERATED FILES IN esp32/
+----------------------------
+  - esp32/fly_brain_data.h     : Quantized CSR weights, indices, and
+                                 input/output neuron ID lists (const/Flash).
+  - esp32/fly_brain_lif.h      : C header defining FlyBrainState and API.
+  - esp32/fly_brain_lif.c      : C99 LIF brain simulation loop.
+  - esp32/fly_brain_esp32.npz  : Same pruned brain in NumPy format for
+                                 Python testing.
+  - esp32/ESP32_SHRINK_GUIDE.txt : This explanation file.
+
+
+6. HOW TO USE IT IN YOUR ESP32-S3 FIRMWARE (ESP-IDF / ARDUINO)
+--------------------------------------------------------------
+1. Copy fly_brain_data.h, fly_brain_lif.h, and fly_brain_lif.c into
+   your ESP32-S3 project's src/ or main/ folder.
+2. Allocate FlyBrainState (105.8 KB) as a global/static struct or via
+   heap_caps_malloc(..., MALLOC_CAP_INTERNAL), and call:
+       fly_brain_init(&brain);
+3. On each control tick:
+   a) Run your camera/sensor check to get left/right visual stimulus
+      rates (stim_left_hz, stim_right_hz) and reward (stim_da_hz).
+   b) Step the fly brain:
+          fly_brain_step(&brain, stim_left_hz, stim_right_hz, stim_da_hz);
+   c) Read the left and right descending neuron firing rates:
+          float dn_left_hz, dn_right_hz;
+          fly_brain_read_dn_rates(&brain, &dn_left_hz, &dn_right_hz);
+   d) Feed (dn_right_hz - dn_left_hz) as yaw steering into your
+      drone's flight stabilizer.
+
+
+7. PYTHON VERIFICATION RESULT
+-----------------------------
+Running `uv run python scripts/export_esp32_brain.py` verified that
+the quantized sub-connectome propagates spikes from visual inputs to
+descending outputs:
+  - Stimulate LEFT  visual (150 Hz) -> DN Left: 0.54 Hz | DN Right: 0.86 Hz
+  - Stimulate RIGHT visual (150 Hz) -> DN Left: 0.75 Hz | DN Right: 0.73 Hz
+========================================================================

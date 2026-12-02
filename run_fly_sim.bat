@@ -1,19 +1,19 @@
 @echo off
 setlocal enabledelayedexpansion
-title MuJoCo Fly Simulation Launcher
+title MuJoCo Drone Simulation Launcher
 
 cd /d "%~dp0"
 
 :MENU
 cls
 echo ================================================================
-echo               MuJoCo Fly Lab Simulation Launcher
+echo          Autonomous MuJoCo Drone Simulation Launcher
 echo ================================================================
 echo.
 echo Select an option to run:
 echo.
-echo   [1] Interactive 3D MuJoCo Desktop Viewer (Keyboard W/A/S/D/Q)
-echo   [2] Full FlyLab Web App ^& Connectome Simulation (http://127.0.0.1:8000)
+echo   [1] Autonomous Crazyflie 2 MuJoCo Desktop Viewer
+echo   [2] FlyLab Drone Web App ^& Connectome Activity (http://127.0.0.1:8000)
 echo   [3] Run Data Bootstrap ^& Connectome Build
 echo   [4] Run Stack Verification Tests
 echo   [5] Exit

@@ -53,10 +53,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: 
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
-  /* Left column is the 3D physics view. The right column stacks the brain,
-     the region indicators, and the controls. The brain gets the most free
-     space so the point cloud stays readable next to the hero view. */
+  grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr);
+  /* Keep the drone as the hero view, with brain activity alongside it. */
   grid-template-rows: minmax(200px, 1.7fr) minmax(120px, 1fr) minmax(0, auto);
   gap: 12px;
   padding: 12px;
@@ -73,7 +71,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: 
   overflow: hidden;
 }
 
-.fly-panel { grid-column: 1; grid-row: 1 / span 3; }
+.drone-panel { grid-column: 1; grid-row: 1 / span 3; }
 .brain-panel { grid-column: 2; grid-row: 1; min-height: 0; }
 .regions-panel { grid-column: 2; grid-row: 2; min-height: 0; }
 .control-panel { grid-column: 2; grid-row: 3; min-height: 0; overflow-y: auto; }
@@ -84,7 +82,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: 
     grid-template-rows: 58vh 42vh auto auto;
     height: auto;
   }
-  .fly-panel { grid-column: 1; grid-row: 1; }
+  .drone-panel { grid-column: 1; grid-row: 1; }
   .brain-panel { grid-column: 1; grid-row: 2; }
   .regions-panel { grid-column: 1; grid-row: 3; }
   .control-panel { grid-column: 1; grid-row: 4; }
@@ -132,22 +130,15 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: 
   border: 1px solid var(--line); border-radius: 6px; padding: 5px; cursor: pointer;
 }
 
-/* Hero view: fills the left column and letterboxes the camera frame, so the
-   fly is never cropped regardless of window shape. */
-.fly-viewport { flex: 1; min-height: 0; }
-#fly-frame {
+/* Hero view: letterbox the full drone and its flight area in the camera frame. */
+.drone-viewport { flex: 1; min-height: 0; }
+#drone-frame {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
   background: #05080f;
 }
-.fly-overlay { position: absolute; inset: 0; pointer-events: none; }
-
-.legs { position: absolute; right: 10px; bottom: 10px; display: grid; grid-template-columns: repeat(2, 14px); gap: 5px; }
-.leg { width: 14px; height: 14px; border-radius: 4px; background: #1a2338; border: 1px solid #26304a; transition: background 90ms, box-shadow 90ms; }
-.leg.down { background: var(--ok); box-shadow: 0 0 8px rgba(70, 227, 155, 0.8); }
-
 .badge {
   font-size: 11px; padding: 3px 9px; border-radius: 999px;
   background: rgba(53, 224, 255, 0.14); color: var(--accent);
