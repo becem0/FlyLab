@@ -53,9 +53,8 @@ Step B - Synapse Pruning & Re-indexing
 Step C - Quantization (Making Every Number Smaller)
   - Neuron indices: shrunk from 32-bit int (4 bytes) to uint16_t
     (2 bytes, enough for up to 65,535 neurons).
-  - Synaptic weights: shrunk from 32-bit float (4 bytes) to int8_t
-    (1 byte, range -127 to +127) plus one float scale constant
-    (FLY_WEIGHT_SCALE).
+  - Synaptic weights: clipped to [-250, +250] before int8_t quantization
+    so FLY_WEIGHT_SCALE = 1.9685 and 0 / 97,385 synapses are rounded to 0.
   - CSR offsets (FLY_INDPTR): stored as uint32_t (4 bytes per neuron).
 
 Step D - Porting the Neuron Math to C99
@@ -116,7 +115,9 @@ PSRAM.
 -----------------------------
 Running `uv run python scripts/export_esp32_brain.py` verified that
 the quantized sub-connectome propagates spikes from visual inputs to
-descending outputs:
-  - Stimulate LEFT  visual (150 Hz) -> DN Left: 0.54 Hz | DN Right: 0.86 Hz
-  - Stimulate RIGHT visual (150 Hz) -> DN Left: 0.75 Hz | DN Right: 0.73 Hz
+descending outputs (using direct KICK = 68.75 mV on v and Top-40 DN
+averaging, matching src/flylab/brain.py):
+  - Zeroed synapses after int8 quantization: 0 / 97,385
+  - Stimulate LEFT  visual (150 Hz) -> DN Left: 37.80 Hz | DN Right: 37.59 Hz
+  - Stimulate RIGHT visual (150 Hz) -> DN Left: 26.83 Hz | DN Right: 42.44 Hz
 ========================================================================

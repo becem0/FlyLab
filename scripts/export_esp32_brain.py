@@ -127,10 +127,14 @@ def build_subconnectome():
     new_indices = np.concatenate(idx_chunks) if idx_chunks else np.zeros(0, dtype=np.uint16)
     new_weight_f32 = np.concatenate(w_chunks) if w_chunks else np.zeros(0, dtype=np.float32)
 
-    # Quantize weights to int8 [-127, 127]
-    max_abs_w = float(np.max(np.abs(new_weight_f32))) if edge_count > 0 else 1.0
-    w_scale = max_abs_w / 127.0
-    new_weight_i8 = np.clip(np.round(new_weight_f32 / w_scale), -127, 127).astype(np.int8)
+    # Fix Bug A: clip extreme outlier weights to +-250.0 before int8 quantization
+    # so w_scale ~ 1.97 and NO synapse with |w| >= 2.0 gets rounded to 0.
+    WEIGHT_CLIP = 250.0
+    clipped_w = np.clip(new_weight_f32, -WEIGHT_CLIP, WEIGHT_CLIP)
+    w_scale = WEIGHT_CLIP / 127.0
+    new_weight_i8 = np.clip(np.round(clipped_w / w_scale), -127, 127).astype(np.int8)
+    n_zeros = int(np.sum(new_weight_i8 == 0))
+    print(f"      Quantized weights: scale={w_scale:.4f}, zeroed_edges={n_zeros} / {edge_count}")
 
     # Compact index groups inside [0 .. n_sub-1]
     groups = {
@@ -155,6 +159,7 @@ def build_subconnectome():
         "region": reg[keep],
         "nt": nt[keep],
         "side": side[keep],
+        "pos": neurons["pos"][keep].astype(np.float32),
     }
 
 
@@ -184,6 +189,7 @@ def write_outputs(sub: dict) -> dict[str, int]:
         region=sub["region"],
         nt=sub["nt"],
         side=sub["side"],
+        pos=sub["pos"],
         **sub["groups"],
     )
 
@@ -258,8 +264,9 @@ def write_outputs(sub: dict) -> dict[str, int]:
             "#define V_TH     (-45.0f)\n"
             "#define T_RFC_MS (2.2f)\n"
             "#define W_SYN    (0.275f)\n"
-            "#define KICK     (9.18f)\n"
-            "#define DELAY_K  (9)\n\n"
+            "#define KICK     (68.75f)   /* w_syn * f_poi = 0.275 * 250, applied to v */\n"
+            "#define DELAY_K  (9)\n"
+            "#define DN_TOP_K (40)       /* Average top-K active DNs per side */\n\n"
             "static uint32_t rng_state = 2463534242u;\n"
             "static inline float rand_uniform(void) {\n"
             "    uint32_t x = rng_state;\n"
@@ -283,7 +290,7 @@ def write_outputs(sub: dict) -> dict[str, int]:
             "    float p = rate_hz * FLY_DT_MS * 0.001f;\n"
             "    if (p > 0.5f) p = 0.5f;\n"
             "    for (int k = 0; k < n; k++) {\n"
-            "        if (rand_uniform() < p) st->g[idx[k]] += KICK;\n"
+            "        if (rand_uniform() < p) st->v[idx[k]] += KICK; /* direct voltage kick like brain.py */\n"
             "    }\n"
             "}\n\n"
             "void fly_brain_step(FlyBrainState *st, float stim_left_hz, float stim_right_hz, float stim_da_hz) {\n"
@@ -312,7 +319,7 @@ def write_outputs(sub: dict) -> dict[str, int]:
             "            st->v[i] = V_RESET;\n"
             "            st->g[i] = 0.0f;\n"
             "            st->refrac_ms[i] = t + T_RFC_MS;\n"
-            "            st->rate_ewma[i] += 1.0f;\n"
+            "            st->rate_ewma[i] += (1.0f - decay_r);\n"
             "            uint32_t s = FLY_INDPTR[i], e = FLY_INDPTR[i + 1];\n"
             "            for (uint32_t k = s; k < e; k++) {\n"
             "                st->ring[nxt][FLY_INDICES[k]] += (float)FLY_WEIGHTS_Q8[k] * scale;\n"
@@ -325,13 +332,26 @@ def write_outputs(sub: dict) -> dict[str, int]:
             "    st->ring_pos = (cur + 1) % FLY_DELAY_SLOTS;\n"
             "    st->sim_time_ms = t + FLY_DT_MS;\n"
             "}\n\n"
+            "static float topk_mean_hz(const float *rate_ewma, const uint16_t *idx, int n, int top_k) {\n"
+            "    float top[DN_TOP_K];\n"
+            "    int k = (n < top_k) ? n : top_k;\n"
+            "    for (int i = 0; i < k; i++) top[i] = 0.0f;\n"
+            "    for (int i = 0; i < n; i++) {\n"
+            "        float r = rate_ewma[idx[i]];\n"
+            "        if (r > top[k - 1]) {\n"
+            "            top[k - 1] = r;\n"
+            "            for (int j = k - 1; j > 0 && top[j] > top[j - 1]; j--) {\n"
+            "                float tmp = top[j]; top[j] = top[j - 1]; top[j - 1] = tmp;\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "    float sum = 0.0f;\n"
+            "    for (int i = 0; i < k; i++) sum += top[i];\n"
+            "    return (k > 0) ? (sum / (float)k) * (1000.0f / FLY_DT_MS) : 0.0f;\n"
+            "}\n\n"
             "void fly_brain_read_dn_rates(const FlyBrainState *st, float *left_hz, float *right_hz) {\n"
-            "    const float to_hz = 1000.0f / 100.0f;\n"
-            "    float sum_l = 0.0f, sum_r = 0.0f;\n"
-            "    for (int i = 0; i < FLY_N_DN_LEFT;  i++) sum_l += st->rate_ewma[FLY_DN_LEFT_IDX[i]];\n"
-            "    for (int i = 0; i < FLY_N_DN_RIGHT; i++) sum_r += st->rate_ewma[FLY_DN_RIGHT_IDX[i]];\n"
-            "    *left_hz  = (sum_l / (float)FLY_N_DN_LEFT)  * to_hz;\n"
-            "    *right_hz = (sum_r / (float)FLY_N_DN_RIGHT) * to_hz;\n"
+            "    *left_hz  = topk_mean_hz(st->rate_ewma, FLY_DN_LEFT_IDX,  FLY_N_DN_LEFT,  DN_TOP_K);\n"
+            "    *right_hz = topk_mean_hz(st->rate_ewma, FLY_DN_RIGHT_IDX, FLY_N_DN_RIGHT, DN_TOP_K);\n"
             "}\n"
         )
 
@@ -373,7 +393,7 @@ def verify_pruned_brain(sub: dict) -> None:
             g_syn += ring[pos]
             ring[pos] = 0.0
             hits = rng.random(stim_idx.size) < p_stim
-            g_syn[stim_idx[hits]] += 9.18
+            v[stim_idx[hits]] += 68.75  # direct voltage kick like brain.py
             rate *= decay_r
             g_syn *= decay_g
             active = t >= refrac
@@ -383,7 +403,7 @@ def verify_pruned_brain(sub: dict) -> None:
                 v[spiked] = -52.0
                 g_syn[spiked] = 0.0
                 refrac[spiked] = t + 2.2
-                rate[spiked] += 1.0
+                rate[spiked] += (1.0 - decay_r)
                 nxt = (pos + 9) % 10
                 for i in np.where(spiked)[0]:
                     s, e = indptr[i], indptr[i + 1]
@@ -391,8 +411,10 @@ def verify_pruned_brain(sub: dict) -> None:
                         np.add.at(ring[nxt], indices[s:e], w_q[s:e])
             pos = (pos + 1) % 10
             t += dt
-        to_hz = 1000.0 / 100.0
-        return float(rate[g["dn_left"]].mean() * to_hz), float(rate[g["dn_right"]].mean() * to_hz)
+        to_hz = 1000.0 / dt
+        top_l = np.sort(rate[g["dn_left"]])[-40:].mean() * to_hz
+        top_r = np.sort(rate[g["dn_right"]])[-40:].mean() * to_hz
+        return float(top_l), float(top_r)
 
     l_dn_l, l_dn_r = run_trial(g["vis_left"])
     r_dn_l, r_dn_r = run_trial(g["vis_right"])
