@@ -1,68 +1,62 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlyLab Agro-Drosophila • Pro 3D GCS</title>
+  <title>FlyLab Agro-Drosophila • Neural SNN &amp; ANFIS GCS</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #090d12;
-      color: #e6edf3;
+      background: #090d12; color: #e6edf3;
       font-family: "Inter", "Segoe UI", system-ui, sans-serif;
-      overflow: hidden;
-      user-select: none;
+      overflow: hidden; user-select: none;
     }
     #canvas3d { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 
-    /* Glassmorphism HUD */
     .panel {
-      position: fixed;
-      background: rgba(11, 16, 24, 0.72);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      border-radius: 12px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-      pointer-events: auto;
+      position: fixed; background: rgba(11, 16, 24, 0.74);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11); border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); pointer-events: auto;
     }
 
-    /* Top Command Bar */
     #topbar {
-      top: 14px; left: 14px; right: 14px;
-      height: 52px; padding: 0 18px;
-      display: flex; align-items: center; justify-content: space-between;
+      top: 14px; left: 14px; right: 14px; height: 54px; padding: 0 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: 0.4px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 13.5px; }
     .dot-live { width: 9px; height: 9px; border-radius: 50%; background: #00e676; box-shadow: 0 0 10px #00e676; }
     .badge {
-      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-      letter-spacing: 0.5px; background: rgba(0, 210, 255, 0.16); color: #5ce1ff;
+      padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      letter-spacing: 0.4px; background: rgba(0, 210, 255, 0.16); color: #5ce1ff;
       border: 1px solid rgba(0, 210, 255, 0.35);
     }
-    .badge.attack { background: rgba(255, 179, 0, 0.22); color: #ffca28; border-color: #ffca28; }
-    .badge.inspect { background: rgba(0, 230, 118, 0.22); color: #00e676; border-color: #00e676; }
-    .badge.lesion { background: rgba(255, 82, 82, 0.25); color: #ff5252; border-color: #ff5252; }
+    .badge.chemo { background: rgba(245, 158, 11, 0.22); color: #fbbf24; border-color: #f59e0b; }
+    .badge.scan { background: rgba(56, 189, 248, 0.25); color: #38bdf8; border-color: #38bdf8; }
+    .badge.confirm { background: rgba(239, 68, 68, 0.25); color: #f87171; border-color: #ef4444; }
+    .badge.lesion { background: rgba(255, 82, 82, 0.28); color: #ff5252; border-color: #ff5252; }
+
+    .kpis { display: flex; gap: 14px; font-size: 11.5px; color: #94a3b8; }
+    .kpis b { color: #e2e8f0; }
 
     .cam-btns { display: flex; gap: 6px; }
     button {
-      background: rgba(255, 255, 255, 0.07); color: #dce4ee;
+      background: rgba(255, 255, 255, 0.08); color: #dce4ee;
       border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
-      padding: 6px 11px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
       transition: all 0.15s ease;
     }
-    button:hover { background: rgba(255, 255, 255, 0.16); }
+    button:hover { background: rgba(255, 255, 255, 0.17); }
     button.active { background: #00b4d8; color: #04131c; border-color: #00b4d8; }
 
-    /* Top-Right: FPV Camera & Sensors */
     #fpv-panel { top: 78px; right: 14px; width: 326px; padding: 12px; }
     .panel-title {
       font-size: 11px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.9px; color: #8b9bb0; margin-bottom: 8px;
+      letter-spacing: 0.8px; color: #8b9bb0; margin-bottom: 8px;
       display: flex; justify-content: space-between;
     }
     #fpv-img {
-      width: 100%; height: 196px; object-fit: cover; border-radius: 8px;
+      width: 100%; height: 192px; object-fit: cover; border-radius: 8px;
       border: 1px solid rgba(255,255,255,0.12); background: #000;
     }
     .bars { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
@@ -71,38 +65,28 @@
     .bar-track { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; }
     .bar-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 0.1s linear; }
 
-    /* Bottom-Right: 3D Brain + Lesion Switches */
     #brain-panel { bottom: 14px; right: 14px; width: 326px; padding: 12px; }
     #brain-canvas {
-      width: 100%; height: 175px; border-radius: 8px;
+      width: 100%; height: 170px; border-radius: 8px;
       background: radial-gradient(circle at center, #0e1624 0%, #06090f 100%);
       border: 1px solid rgba(255,255,255,0.08); display: block;
     }
-    .legend {
-      display: flex; justify-content: space-between; font-size: 9.5px; color: #9aa7b8;
-      margin: 6px 0 9px;
-    }
+    .legend { display: flex; justify-content: space-between; font-size: 9.5px; color: #9aa7b8; margin: 6px 0 8px; }
     .legend span { display: inline-flex; align-items: center; gap: 4px; }
     .ldot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .lesions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .tog {
       padding: 6px 4px; font-size: 10.5px; text-align: center; border-radius: 7px;
-      background: rgba(0, 230, 118, 0.15); color: #4ade80;
-      border: 1px solid rgba(74, 222, 128, 0.35);
+      background: rgba(0, 230, 118, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.35);
     }
-    .tog.off {
-      background: rgba(255, 82, 82, 0.15); color: #f87171;
-      border-color: rgba(248, 113, 113, 0.35);
-    }
+    .tog.off { background: rgba(255, 82, 82, 0.15); color: #f87171; border-color: rgba(248, 113, 113, 0.35); }
 
-    /* Bottom-Left: Telemetry Oscilloscopes */
     #chart-panel { bottom: 14px; left: 14px; width: 470px; padding: 12px; }
-    .chart-wrap { position: relative; height: 105px; margin-bottom: 8px; }
+    .chart-wrap { position: relative; height: 102px; margin-bottom: 8px; }
     .chart-wrap:last-child { margin-bottom: 0; }
     canvas.osc {
       width: 100%; height: 100%; border-radius: 8px;
-      background: rgba(6, 10, 16, 0.7); border: 1px solid rgba(255,255,255,0.08);
-      display: block;
+      background: rgba(6, 10, 16, 0.72); border: 1px solid rgba(255,255,255,0.08); display: block;
     }
   </style>
 
@@ -118,61 +102,61 @@
 <body>
   <canvas id="canvas3d"></canvas>
 
-  <!-- TOP BAR -->
   <div id="topbar" class="panel">
     <div class="brand">
       <div class="dot-live"></div>
-      <span>FLYLAB AGRO-DROSOPHILA • GROUND CONTROL STATION</span>
+      <span>FLYLAB AGRO-DROSOPHILA</span>
     </div>
-    <div id="status-badge" class="badge">INITIALISATION...</div>
-    <div style="display:flex; align-items:center; gap:12px;">
-      <span style="font-size:12px; color:#94a3b8;">Traitées: <b id="treated-cnt" style="color:#4ade80;">0</b></span>
-      <div class="cam-btns">
-        <button id="cam-chase" class="active">Suivi Drone</button>
-        <button id="cam-orbit">Vue Libre</button>
-        <button id="cam-top">Carte Aérienne</button>
-        <button id="btn-reset" style="background:rgba(255,165,0,0.2); border-color:#f59e0b; color:#fbbf24;">Reset</button>
-      </div>
+    <div id="status-badge" class="badge">NEURAL PATROL</div>
+    <div class="kpis">
+      <span>Scanned: <b id="kpi-scan">0/24</b></span>
+      <span>Virus: <b id="kpi-virus" style="color:#f87171;">0/4</b></span>
+      <span>False Alarms Rejected: <b id="kpi-reject" style="color:#38bdf8;">0</b></span>
+      <span>Synaptic ΔW: <b id="kpi-dw" style="color:#e879f9;">+0.00%</b></span>
+    </div>
+    <div class="cam-btns">
+      <button id="cam-chase" class="active">Chase</button>
+      <button id="cam-orbit">Orbit</button>
+      <button id="cam-top">Map</button>
+      <button id="btn-truth" title="Show true hidden anomalies for jury check">Reveal Truth</button>
+      <button id="btn-reset" style="background:rgba(255,165,0,0.2); border-color:#f59e0b; color:#fbbf24;">Reset</button>
     </div>
   </div>
 
-  <!-- TOP-RIGHT: FPV & AGRO SENSORS -->
   <div id="fpv-panel" class="panel">
-    <div class="panel-title"><span>Caméra FPV Embarquée</span><span id="sim-clock">0.0s</span></div>
+    <div class="panel-title"><span>Compound Eye FPV Feed</span><span id="sim-clock">0.0s</span></div>
     <img id="fpv-img" alt="FPV Feed" />
     <div class="bars">
       <div class="bar-row">
-        <div class="bar-head"><span>Anomalie ANFIS (Sugeno)</span><b id="val-anom">0%</b></div>
+        <div class="bar-head"><span>ANFIS Anomaly Score</span><b id="val-anom">0%</b></div>
         <div class="bar-track"><div id="bar-anom" class="bar-fill" style="background:linear-gradient(90deg,#22c55e,#eab308,#ef4444);"></div></div>
       </div>
       <div class="bar-row">
-        <div class="bar-head"><span>Dopamine (150 Neurones DA)</span><b id="val-da">15%</b></div>
+        <div class="bar-head"><span>Dopamine STDP Drive (150 DA)</span><b id="val-da">15%</b></div>
         <div class="bar-track"><div id="bar-da" class="bar-fill" style="background:linear-gradient(90deg,#9333ea,#e879f9);"></div></div>
       </div>
       <div class="bar-row">
-        <div class="bar-head"><span>Gaz COV Stresse / Thermique ΔT</span><b id="val-sens">0.00 | +0.0°C</b></div>
+        <div class="bar-head"><span>Stereo E-Nose VOC / Leaf ΔT</span><b id="val-sens">0.00 | +0.0°C</b></div>
         <div class="bar-track"><div id="bar-voc" class="bar-fill" style="background:#f59e0b;"></div></div>
       </div>
     </div>
   </div>
 
-  <!-- BOTTOM-LEFT: TELEMETRY CHARTS -->
   <div id="chart-panel" class="panel">
     <div class="panel-title">
-      <span>ANFIS Anomalie (Orange) &amp; Dopamine (Violet)</span>
+      <span>ANFIS Anomaly (Amber) &amp; Dopamine STDP (Purple)</span>
       <span id="dn-readout" style="color:#38bdf8;">DN L: 0Hz | R: 0Hz</span>
     </div>
     <div class="chart-wrap"><canvas id="osc-neuro" class="osc"></canvas></div>
     <div class="panel-title" style="margin-top:4px;">
-      <span>Neurones Descendants : DN Gauche (Cyan) &amp; DN Droit (Vert)</span>
+      <span>Descending Neurons: DN_L (Cyan) vs DN_R (Green)</span>
       <span>Hz</span>
     </div>
     <div class="chart-wrap"><canvas id="osc-dn" class="osc"></canvas></div>
   </div>
 
-  <!-- BOTTOM-RIGHT: 3D BRAIN & LESIONS -->
   <div id="brain-panel" class="panel">
-    <div class="panel-title"><span>Connectome Drosophile (1,934 Neurones)</span><span id="spike-cnt">0 spikes</span></div>
+    <div class="panel-title"><span>1,934-Neuron Connectome (Live STDP)</span><span id="spike-cnt">0 active</span></div>
     <canvas id="brain-canvas"></canvas>
     <div class="legend">
       <span><i class="ldot" style="background:#00d0ff"></i>VISION</span>
@@ -194,14 +178,9 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { Sky } from 'three/addons/objects/Sky.js';
 
-    // =========================================================================
-    // 1. PROCEDURAL PBR TEXTURES (ZERO EXTERNAL IMAGES NEEDED)
-    // =========================================================================
     function makeNoiseTexture(baseRGB, varRGB, size = 512, streakY = 1) {
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      const ctx = c.getContext('2d');
-      const img = ctx.createImageData(size, size);
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d'); const img = ctx.createImageData(size, size);
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
           const i = (y * size + x) * 4;
@@ -219,415 +198,261 @@
     }
 
     const grassTex = makeNoiseTexture([46, 98, 34], [28, 42, 18], 512, 1);
-    grassTex.repeat.set(16, 16);
-    grassTex.colorSpace = THREE.SRGBColorSpace;
-
+    grassTex.repeat.set(16, 16); grassTex.colorSpace = THREE.SRGBColorSpace;
     const soilTex = makeNoiseTexture([78, 48, 25], [32, 22, 14], 256, 4);
-    soilTex.repeat.set(8, 2);
-    soilTex.colorSpace = THREE.SRGBColorSpace;
-
+    soilTex.repeat.set(8, 2); soilTex.colorSpace = THREE.SRGBColorSpace;
     const barkTex = makeNoiseTexture([88, 56, 32], [28, 20, 14], 256, 10);
     barkTex.colorSpace = THREE.SRGBColorSpace;
 
-    // =========================================================================
-    // 2. THREE.JS RTX-CLASS PBR RENDERER, SKY & LIGHTING
-    // =========================================================================
     const canvas = document.getElementById('canvas3d');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xbfd6e8, 0.012);
-
-    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 250);
-    camera.position.set(-7, 5.5, 8);
-
+    scene.fog = new THREE.FogExp2(0xbfd6e8, 0.011);
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(-6.5, 4.5, 7.5);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.enableDamping = true; controls.dampingFactor = 0.07; controls.maxPolarAngle = Math.PI * 0.485;
 
-    // Atmospheric Sun & Sky
-    const sky = new Sky();
-    sky.scale.setScalar(1000);
-    scene.add(sky);
+    const sky = new Sky(); sky.scale.setScalar(800); scene.add(sky);
     const skyU = sky.material.uniforms;
-    skyU['turbidity'].value = 4.5;
-    skyU['rayleigh'].value = 1.8;
-    skyU['mieCoefficient'].value = 0.005;
-    skyU['mieDirectionalG'].value = 0.82;
-
+    skyU['turbidity'].value = 4.5; skyU['rayleigh'].value = 1.8;
+    skyU['mieCoefficient'].value = 0.005; skyU['mieDirectionalG'].value = 0.82;
     const sunVec = new THREE.Vector3();
-    const phi = THREE.MathUtils.degToRad(90 - 28); // Sun elevation 28 deg
-    const theta = THREE.MathUtils.degToRad(140);
-    sunVec.setFromSphericalCoords(1, phi, theta);
+    sunVec.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 28), THREE.MathUtils.degToRad(140));
     skyU['sunPosition'].value.copy(sunVec);
 
     const sunLight = new THREE.DirectionalLight(0xfff4de, 3.2);
     sunLight.position.copy(sunVec).multiplyScalar(40);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 1;
-    sunLight.shadow.camera.far = 95;
-    const dShadow = 20;
-    sunLight.shadow.camera.left = -dShadow;
-    sunLight.shadow.camera.right = dShadow;
-    sunLight.shadow.camera.top = dShadow;
-    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.castShadow = true; sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 95;
+    sunLight.shadow.camera.left = -20; sunLight.shadow.camera.right = 20;
+    sunLight.shadow.camera.top = 20; sunLight.shadow.camera.bottom = -20;
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
     scene.add(new THREE.HemisphereLight(0x9fd2ff, 0x3b5226, 0.85));
 
-    // Rolling Meadow Ground
-    const groundGeo = new THREE.PlaneGeometry(120, 120, 96, 96);
-    groundGeo.rotateX(-Math.PI / 2);
-    const gPos = groundGeo.attributes.position;
-    for (let i = 0; i < gPos.count; i++) {
-      const x = gPos.getX(i), z = gPos.getZ(i);
+    function terrainH(x, z) {
       const r = Math.hypot(x, z);
-      if (r > 10.5) {
-        const h = (Math.sin(x * 0.14) * Math.cos(z * 0.14) + 0.6) * Math.min(2.2, (r - 10.5) * 0.18);
-        gPos.setY(i, h);
-      }
+      return r > 10.5 ? (Math.sin(x * 0.14) * Math.cos(z * 0.14) + 0.6) * Math.min(2.2, (r - 10.5) * 0.18) : 0.0;
     }
-    groundGeo.computeVertexNormals();
-    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({
-      map: grassTex, bumpMap: grassTex, bumpScale: 0.08, roughness: 0.92, metalness: 0.0
-    }));
-    groundMesh.receiveShadow = true;
-    scene.add(groundMesh);
 
-    // 18,000 Wind-Animated Grass Blades (InstancedMesh + Custom Wind Vertex Shader)
+    const groundGeo = new THREE.PlaneGeometry(120, 120, 96, 96); groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) gPos.setY(i, terrainH(gPos.getX(i), gPos.getZ(i)));
+    groundGeo.computeVertexNormals();
+    const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.08, roughness: 0.92 }));
+    groundMesh.receiveShadow = true; scene.add(groundMesh);
+
     const GRASS_COUNT = 18000;
-    const bladeGeo = new THREE.ConeGeometry(0.032, 0.24, 3);
-    bladeGeo.translate(0, 0.12, 0);
-    const grassMat = new THREE.MeshStandardMaterial({
-      color: 0x4ca638, roughness: 0.78, side: THREE.DoubleSide
-    });
+    const bladeGeo = new THREE.ConeGeometry(0.032, 0.24, 3); bladeGeo.translate(0, 0.12, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x4ca638, roughness: 0.78, side: THREE.DoubleSide });
     const windUniform = { uTime: { value: 0 } };
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = windUniform.uTime;
       shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
         `#include <begin_vertex>
-         float hFactor = clamp(position.y / 0.24, 0.0, 1.0);
+         float hF = clamp(position.y / 0.24, 0.0, 1.0);
          vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-         float sway = sin(uTime * 2.2 + wp.x * 0.55 + wp.z * 0.45) * 0.075 * hFactor * hFactor;
-         transformed.x += sway;
-         transformed.z += sway * 0.5;`
-      );
+         float sw = sin(uTime * 2.2 + wp.x * 0.55 + wp.z * 0.45) * 0.075 * hF * hF;
+         transformed.x += sw; transformed.z += sw * 0.5;`);
     };
     const grassInstances = new THREE.InstancedMesh(bladeGeo, grassMat, GRASS_COUNT);
     grassInstances.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    const gColor = new THREE.Color();
+    const dummy = new THREE.Object3D(), gColor = new THREE.Color();
     let placed = 0;
     while (placed < GRASS_COUNT) {
-      const gx = (Math.random() - 0.5) * 34;
-      const gz = (Math.random() - 0.5) * 34;
-      // Avoid tilled soil rows
-      const onBed = Math.abs(gx) < 7.6 && (
-        Math.abs(gz - 5.4) < 0.65 || Math.abs(gz - 1.8) < 0.65 ||
-        Math.abs(gz + 1.8) < 0.65 || Math.abs(gz + 5.4) < 0.65
-      );
+      const gx = (Math.random() - 0.5) * 34, gz = (Math.random() - 0.5) * 34;
+      const onBed = Math.abs(gx) < 7.6 && (Math.abs(gz - 4.8) < 0.65 || Math.abs(gz - 1.6) < 0.65 || Math.abs(gz + 1.6) < 0.65 || Math.abs(gz + 4.8) < 0.65);
       if (onBed) continue;
-      dummy.position.set(gx, 0, gz);
-      dummy.rotation.y = Math.random() * Math.PI * 2;
-      dummy.scale.setScalar(0.75 + Math.random() * 0.8);
-      dummy.updateMatrix();
+      dummy.position.set(gx, terrainH(gx, gz), gz); dummy.rotation.y = Math.random() * Math.PI * 2;
+      dummy.scale.setScalar(0.75 + Math.random() * 0.8); dummy.updateMatrix();
       grassInstances.setMatrixAt(placed, dummy.matrix);
       gColor.setHSL(0.27 + (Math.random() - 0.5) * 0.05, 0.55, 0.26 + Math.random() * 0.14);
       grassInstances.setColorAt(placed, gColor);
       placed++;
     }
-    grassInstances.instanceMatrix.needsUpdate = true;
-    grassInstances.instanceColor.needsUpdate = true;
+    grassInstances.instanceMatrix.needsUpdate = true; grassInstances.instanceColor.needsUpdate = true;
     scene.add(grassInstances);
 
-    // =========================================================================
-    // 3. BOTANICAL TREES, TILLED SOIL ROWS & LEAFY SHRUBS
-    // =========================================================================
     const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, bumpMap: barkTex, bumpScale: 0.06, roughness: 0.9 });
     const leafMatTree = new THREE.MeshStandardMaterial({ color: 0x225c26, roughness: 0.72, flatShading: true });
     const soilMat = new THREE.MeshStandardMaterial({ map: soilTex, bumpMap: soilTex, bumpScale: 0.10, roughness: 0.95 });
     const pipeMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.45, metalness: 0.2 });
 
     function buildBotanicalTree(x, z, h, r) {
-      const grp = new THREE.Group();
-      grp.position.set(x, 0, z);
-      const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, h, 8);
-      const trunk = new THREE.Mesh(trunkGeo, barkMat);
-      trunk.position.y = h * 0.5;
-      trunk.castShadow = trunk.receiveShadow = true;
-      grp.add(trunk);
-
-      // 4 angled branches
+      const grp = new THREE.Group(); grp.position.set(x, terrainH(x, z), z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, h, 8), barkMat);
+      trunk.position.y = h * 0.5; trunk.castShadow = trunk.receiveShadow = true; grp.add(trunk);
       for (let b = 0; b < 4; b++) {
         const ang = (b / 4) * Math.PI * 2 + Math.random() * 0.5;
         const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, h * 0.45, 6), barkMat);
         br.position.set(Math.cos(ang) * 0.35, h * 0.75, Math.sin(ang) * 0.35);
-        br.rotation.z = -Math.cos(ang) * 0.55;
-        br.rotation.x = Math.sin(ang) * 0.55;
-        br.castShadow = true;
-        grp.add(br);
+        br.rotation.z = -Math.cos(ang) * 0.55; br.rotation.x = Math.sin(ang) * 0.55; br.castShadow = true; grp.add(br);
       }
-
-      // 18 organic displaced foliage clusters (not a single Minecraft ball!)
       const clusterGeo = new THREE.IcosahedronGeometry(r * 0.45, 1);
       for (let c = 0; c < 18; c++) {
         const m = new THREE.Mesh(clusterGeo, leafMatTree);
-        const a = Math.random() * Math.PI * 2;
-        const rad = Math.random() * r * 0.75;
+        const a = Math.random() * Math.PI * 2, rad = Math.random() * r * 0.75;
         m.position.set(Math.cos(a) * rad, h * 0.85 + Math.random() * r * 0.95, Math.sin(a) * rad);
         m.scale.set(0.8 + Math.random() * 0.6, 0.65 + Math.random() * 0.5, 0.8 + Math.random() * 0.6);
         m.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
-        m.castShadow = m.receiveShadow = true;
-        grp.add(m);
+        m.castShadow = m.receiveShadow = true; grp.add(m);
       }
       scene.add(grp);
     }
 
-    // Curved 3D Botanical Leaf Geometry for Crop Shrubs
     function makeLeafGeometry() {
-      const g = new THREE.PlaneGeometry(0.24, 0.38, 2, 4);
-      g.translate(0, 0.19, 0);
+      const g = new THREE.PlaneGeometry(0.24, 0.38, 2, 4); g.translate(0, 0.19, 0);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const y = p.getY(i), x = p.getX(i);
-        const taper = Math.sin((y / 0.38) * Math.PI);
-        p.setX(i, x * taper);
+        p.setX(i, x * Math.sin((y / 0.38) * Math.PI));
         p.setZ(i, -0.07 * Math.pow(y / 0.38, 1.8) + Math.abs(x) * 0.25);
       }
-      g.computeVertexNormals();
-      return g;
+      g.computeVertexNormals(); return g;
     }
     const leafGeom = makeLeafGeometry();
-
     const plantObjects = [];
-    function buildCropShrub(bx, bz, stemH, pr) {
-      const grp = new THREE.Group();
-      grp.position.set(bx, 0.16, bz);
 
-      // Wooden stake + stem
+    function buildCropShrub(bx, bz, stemH, pr, trueType) {
+      const grp = new THREE.Group(); grp.position.set(bx, 0.16, bz);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.045, stemH, 6), barkMat);
-      stem.position.y = stemH * 0.5;
-      stem.castShadow = true;
-      grp.add(stem);
+      stem.position.y = stemH * 0.5; stem.castShadow = true; grp.add(stem);
 
-      const healthyMat = new THREE.MeshStandardMaterial({ color: 0x2c8a35, roughness: 0.48, side: THREE.DoubleSide });
-      const sickMat    = new THREE.MeshStandardMaterial({ color: 0xffb300, emissive: 0x703800, emissiveIntensity: 0.5, roughness: 0.42, side: THREE.DoubleSide });
+      const greenMat   = new THREE.MeshStandardMaterial({ color: 0x2c8a35, roughness: 0.48, side: THREE.DoubleSide });
+      const scanMat    = new THREE.MeshStandardMaterial({ color: 0x35a86b, emissive: 0x004466, emissiveIntensity: 0.45, roughness: 0.45, side: THREE.DoubleSide });
+      const clearedMat = new THREE.MeshStandardMaterial({ color: 0x2e9c46, roughness: 0.45, side: THREE.DoubleSide });
+      const virusMat   = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.65, roughness: 0.4, side: THREE.DoubleSide });
 
       const leaves = [];
       for (let l = 0; l < 18; l++) {
-        const leaf = new THREE.Mesh(leafGeom, healthyMat);
-        const goldenAngle = l * 2.39996;
+        const leaf = new THREE.Mesh(leafGeom, greenMat);
         const hFrac = 0.28 + (l / 18) * 0.85;
-        leaf.position.y = stemH * hFrac;
-        leaf.rotation.order = 'YXZ';
-        leaf.rotation.y = goldenAngle;
-        leaf.rotation.x = 0.55 + (1 - hFrac) * 0.55;
-        leaf.scale.setScalar(pr * 2.1);
-        leaf.castShadow = leaf.receiveShadow = true;
-        grp.add(leaf);
-        leaves.push(leaf);
+        leaf.position.y = stemH * hFrac; leaf.rotation.order = 'YXZ';
+        leaf.rotation.y = l * 2.39996; leaf.rotation.x = 0.55 + (1 - hFrac) * 0.55;
+        leaf.scale.setScalar(pr * 2.1); leaf.castShadow = leaf.receiveShadow = true;
+        grp.add(leaf); leaves.push(leaf);
       }
 
-      // Ground diagnostic ring (visible when plant is infected)
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.55, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffb300, side: THREE.DoubleSide, transparent: true, opacity: 0.0 })
+        new THREE.RingGeometry(0.46, 0.58, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.0 })
       );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.02;
-      grp.add(ring);
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; grp.add(ring);
+
+      const truthOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 12, 12),
+        new THREE.MeshBasicMaterial({ color: trueType === 2 ? 0xff3b30 : (trueType === 1 ? 0xffcc00 : 0x34c759) })
+      );
+      truthOrb.position.y = stemH + 0.55; truthOrb.visible = false;
+      if (trueType > 0) grp.add(truthOrb);
 
       scene.add(grp);
-      plantObjects.push({ grp, leaves, healthyMat, sickMat, ring });
+      plantObjects.push({ grp, leaves, greenMat, scanMat, clearedMat, virusMat, ring, truthOrb, trueType });
     }
 
-    // =========================================================================
-    // 4. CARBON-FIBER QUADROTOR DRONE WITH SPINNING ROTORS & SCAN CONE
-    // =========================================================================
     const droneGroup = new THREE.Group();
+    droneGroup.position.set(0, 1.48, 0);
     const carbonMat = new THREE.MeshStandardMaterial({ color: 0x1a1f29, roughness: 0.35, metalness: 0.75 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x00d2ff, emissive: 0x004466, roughness: 0.3 });
     const motorMat  = new THREE.MeshStandardMaterial({ color: 0xc07a28, roughness: 0.25, metalness: 0.9 });
-
-    const bodyCore = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 0.11), carbonMat);
-    bodyCore.castShadow = true;
-    droneGroup.add(bodyCore);
-
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 10), accentMat);
-    canopy.scale.set(1.3, 0.55, 0.85);
-    canopy.position.set(0.01, 0.03, 0);
-    droneGroup.add(canopy);
-
-    // Gimbal FPV nose camera
-    const camPod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 12), carbonMat);
-    camPod.rotation.z = Math.PI / 2;
-    camPod.position.set(0.11, -0.01, 0);
-    droneGroup.add(camPod);
+    const bodyCore  = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 0.11), carbonMat); bodyCore.castShadow = true; droneGroup.add(bodyCore);
+    const canopy    = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 10), accentMat); canopy.scale.set(1.3, 0.55, 0.85); canopy.position.set(0.01, 0.03, 0); droneGroup.add(canopy);
+    const camPod    = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 12), carbonMat); camPod.rotation.z = Math.PI / 2; camPod.position.set(0.11, -0.01, 0); droneGroup.add(camPod);
 
     const rotors = [];
     const propDiscMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
-    const armAngles = [Math.PI * 0.25, -Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75];
-    armAngles.forEach((ang, idx) => {
+    [Math.PI * 0.25, -Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75].forEach((ang, idx) => {
       const armLen = 0.24;
       const armMesh = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.014, 0.022), carbonMat);
-      armMesh.position.set(Math.cos(ang) * armLen * 0.5, 0, Math.sin(ang) * armLen * 0.5);
-      armMesh.rotation.y = -ang;
-      armMesh.castShadow = true;
-      droneGroup.add(armMesh);
-
+      armMesh.position.set(Math.cos(ang) * armLen * 0.5, 0, Math.sin(ang) * armLen * 0.5); armMesh.rotation.y = -ang; armMesh.castShadow = true; droneGroup.add(armMesh);
       const mx = Math.cos(ang) * armLen, mz = Math.sin(ang) * armLen;
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.028, 12), motorMat);
-      bell.position.set(mx, 0.018, mz);
-      droneGroup.add(bell);
-
-      const propGroup = new THREE.Group();
-      propGroup.position.set(mx, 0.036, mz);
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.028, 12), motorMat); bell.position.set(mx, 0.018, mz); droneGroup.add(bell);
+      const propGroup = new THREE.Group(); propGroup.position.set(mx, 0.036, mz);
       const blade = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.004, 0.018), carbonMat);
-      const disc  = new THREE.Mesh(new THREE.CircleGeometry(0.098, 24), propDiscMat);
-      disc.rotation.x = -Math.PI / 2;
-      propGroup.add(blade, disc);
-      droneGroup.add(propGroup);
-      rotors.push({ mesh: propGroup, dir: idx % 2 === 0 ? 1 : -1 });
+      const disc  = new THREE.Mesh(new THREE.CircleGeometry(0.098, 24), propDiscMat); disc.rotation.x = -Math.PI / 2;
+      propGroup.add(blade, disc); droneGroup.add(propGroup); rotors.push({ mesh: propGroup, dir: idx % 2 === 0 ? 1 : -1 });
     });
 
-    // Inspection volumetric scan beam
     const scanBeam = new THREE.Mesh(
-      new THREE.ConeGeometry(0.55, 1.5, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x00ff99, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.ConeGeometry(0.55, 1.45, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
     );
-    scanBeam.position.set(0.1, -0.78, 0);
-    droneGroup.add(scanBeam);
+    scanBeam.position.set(0.1, -0.75, 0); droneGroup.add(scanBeam);
     scene.add(droneGroup);
 
-    // Trajectory ribbon
-    const MAX_TRAIL = 350;
+    const MAX_TRAIL = 380;
     const trailBuf = new Float32Array(MAX_TRAIL * 3);
-    const trailGeo = new THREE.BufferGeometry();
-    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailBuf, 3));
-    const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 }));
-    scene.add(trailLine);
+    const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailBuf, 3));
+    scene.add(new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.72 })));
     let trailCount = 0;
 
-    // VOC Gas Spores
-    const gasGeo = new THREE.BufferGeometry();
-    const gasPos = new Float32Array(40 * 3);
-    gasGeo.setAttribute('position', new THREE.BufferAttribute(gasPos, 3));
-    const gasPoints = new THREE.Points(gasGeo, new THREE.PointsMaterial({ color: 0xffd54f, size: 0.16, transparent: true, opacity: 0.65 }));
-    scene.add(gasPoints);
-
-    // =========================================================================
-    // 5. BRAIN MINI-3D & REAL-TIME OSCILLOSCOPE CHARTS
-    // =========================================================================
-    let brainData = null;
-    let activeSpikes = new Set();
-    let brainAngle = 0.3;
+    let brainData = null, activeSpikes = new Set(), brainAngle = 0.3;
     const lesions = { brain_all: true, vision: true, central: true, dopamine: true, dn: true };
-
-    const brainCanvas = document.getElementById('brain-canvas');
-    const bCtx = brainCanvas.getContext('2d');
+    const brainCanvas = document.getElementById('brain-canvas'), bCtx = brainCanvas.getContext('2d');
     const GROUP_COLS = ['#00d0ff', '#be46f0', '#3cf05a', '#ff8228', '#94a3b8'];
 
     function drawBrain() {
       if (!brainData) return;
-      const w = brainCanvas.width = brainCanvas.clientWidth;
-      const h = brainCanvas.height = brainCanvas.clientHeight;
-      bCtx.clearRect(0, 0, w, h);
-      brainAngle += 0.015;
+      const w = brainCanvas.width = brainCanvas.clientWidth, h = brainCanvas.height = brainCanvas.clientHeight;
+      bCtx.clearRect(0, 0, w, h); brainAngle += 0.015;
       const cy = Math.cos(brainAngle), sy = Math.sin(brainAngle);
-
       for (let i = 0; i < brainData.pos.length; i++) {
         const [px, py, pz] = brainData.pos[i];
-        const rx = px * cy + pz * sy;
-        const rz = -px * sy + pz * cy;
-        const f = 210 / (rz + 720);
-        const u = w * 0.5 + rx * f;
-        const v = h * 0.5 + py * f;
-        const grp = brainData.grp[i];
-
-        const off = !lesions.brain_all ||
-          (grp === 0 && !lesions.vision) ||
-          (grp === 1 && !lesions.central) ||
-          (grp === 2 && !lesions.dopamine) ||
-          (grp === 3 && !lesions.dn);
-
-        if (off) {
-          bCtx.fillStyle = 'rgba(50,55,65,0.28)';
-          bCtx.fillRect(u, v, 1.5, 1.5);
-        } else if (activeSpikes.has(i)) {
-          bCtx.fillStyle = '#ffffff';
-          bCtx.beginPath(); bCtx.arc(u, v, 2.7, 0, Math.PI * 2); bCtx.fill();
-        } else {
-          bCtx.fillStyle = GROUP_COLS[grp];
-          bCtx.globalAlpha = 0.55;
-          bCtx.fillRect(u, v, 1.8, 1.8);
-          bCtx.globalAlpha = 1.0;
-        }
+        const rx = px * cy + pz * sy, rz = -px * sy + pz * cy, f = 210 / (rz + 720);
+        const u = w * 0.5 + rx * f, v = h * 0.5 + py * f, grp = brainData.grp[i];
+        const off = !lesions.brain_all || (grp===0&&!lesions.vision) || (grp===1&&!lesions.central) || (grp===2&&!lesions.dopamine) || (grp===3&&!lesions.dn);
+        if (off) { bCtx.fillStyle = 'rgba(50,55,65,0.28)'; bCtx.fillRect(u, v, 1.5, 1.5); }
+        else if (activeSpikes.has(i)) { bCtx.fillStyle = '#ffffff'; bCtx.beginPath(); bCtx.arc(u, v, 2.7, 0, Math.PI * 2); bCtx.fill(); }
+        else { bCtx.fillStyle = GROUP_COLS[grp]; bCtx.globalAlpha = 0.55; bCtx.fillRect(u, v, 1.8, 1.8); bCtx.globalAlpha = 1.0; }
       }
     }
 
     const hist = { anom: [], da: [], dnl: [], dnr: [] };
-    function drawChart(canvasId, seriesList, maxVal) {
-      const c = document.getElementById(canvasId);
-      const ctx = c.getContext('2d');
-      const w = c.width = c.clientWidth;
-      const h = c.height = c.clientHeight;
-      ctx.clearRect(0, 0, w, h);
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      for (let g = 1; g < 4; g++) {
-        const y = (g / 4) * h;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-
+    function drawChart(id, seriesList, maxVal) {
+      const c = document.getElementById(id), ctx = c.getContext('2d');
+      const w = c.width = c.clientWidth, h = c.height = c.clientHeight;
+      ctx.clearRect(0, 0, w, h); ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+      for (let g = 1; g < 4; g++) { const y = (g / 4) * h; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
       for (const { data, color } of seriesList) {
         if (data.length < 2) continue;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
         for (let i = 0; i < data.length; i++) {
-          const x = (i / 180) * w;
-          const y = h - Math.min(1, Math.max(0, data[i] / maxVal)) * (h - 10) - 5;
+          const x = (i / 180) * w, y = h - Math.min(1, Math.max(0, data[i] / maxVal)) * (h - 10) - 5;
           if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
     }
 
-    // =========================================================================
-    // 6. SERVER INITIALIZATION & LIVE SSE STREAM
-    // =========================================================================
-    let camMode = 'chase';
-    document.getElementById('cam-chase').onclick = (e) => setCamMode('chase', e.target);
-    document.getElementById('cam-orbit').onclick = (e) => setCamMode('orbit', e.target);
-    document.getElementById('cam-top').onclick   = (e) => setCamMode('top', e.target);
-    function setCamMode(m, btn) {
+    let camMode = 'chase', showTruth = false;
+    document.getElementById('cam-chase').onclick = (e) => setCam('chase', e.target);
+    document.getElementById('cam-orbit').onclick = (e) => setCam('orbit', e.target);
+    document.getElementById('cam-top').onclick   = (e) => setCam('top', e.target);
+    function setCam(m, btn) {
       camMode = m;
-      document.querySelectorAll('.cam-btns button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#cam-chase,#cam-orbit,#cam-top').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
     }
-
+    document.getElementById('btn-truth').onclick = (e) => {
+      showTruth = !showTruth;
+      e.target.classList.toggle('active', showTruth);
+      plantObjects.forEach(p => { if (p.trueType > 0) p.truthOrb.visible = showTruth; });
+    };
     document.getElementById('btn-reset').onclick = () => {
       fetch('/cmd', { method: 'POST', body: JSON.stringify({ action: 'reset' }) });
       trailCount = 0;
     };
-
     document.querySelectorAll('.tog').forEach(btn => {
       btn.onclick = () => {
-        const key = btn.dataset.key;
-        lesions[key] = !lesions[key];
-        const label = btn.textContent.split(':')[0];
-        btn.textContent = `${label}: ${lesions[key] ? 'ON' : 'OFF'}`;
+        const key = btn.dataset.key; lesions[key] = !lesions[key];
+        btn.textContent = `${btn.textContent.split(':')[0]}: ${lesions[key] ? 'ON' : 'OFF'}`;
         btn.classList.toggle('off', !lesions[key]);
         fetch('/cmd', { method: 'POST', body: JSON.stringify({ action: 'lesions', lesions }) });
       };
@@ -636,85 +461,66 @@
     async function boot() {
       const init = await (await fetch('/init')).json();
       brainData = init.brain;
-
-      // Soil beds & irrigation drip pipes (MuJoCo Y -> Three.js -Z)
       for (const bed of init.beds) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(bed.hx * 2, bed.hz * 2, bed.hy * 2), soilMat);
-        mesh.position.set(bed.x, bed.z, -bed.y);
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-
+        mesh.position.set(bed.x, bed.z, -bed.y); mesh.receiveShadow = true; scene.add(mesh);
         const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, bed.hx * 2, 8), pipeMat);
-        pipe.rotation.z = Math.PI / 2;
-        pipe.position.set(bed.x, bed.z * 2 + 0.02, -bed.y);
-        scene.add(pipe);
+        pipe.rotation.z = Math.PI / 2; pipe.position.set(bed.x, bed.z * 2 + 0.02, -bed.y); scene.add(pipe);
       }
-
       for (const tr of init.trees) buildBotanicalTree(tr.x, -tr.y, tr.h, tr.r);
-      for (const pl of init.plants) buildCropShrub(pl.x, -pl.y, pl.sh, pl.pr);
+      for (const pl of init.plants) buildCropShrub(pl.x, -pl.y, pl.sh, pl.pr, pl.true_type);
 
-      const es = new EventSource('/events');
-      const m4 = new THREE.Matrix4();
-      const targetDronePos = new THREE.Vector3(0, 1.65, 0);
-
+      const es = new EventSource('/events'), m4 = new THREE.Matrix4(), targetDronePos = new THREE.Vector3(0, 1.48, 0);
       es.onmessage = (ev) => {
         const d = JSON.parse(ev.data);
-
-        // Update drone position & MuJoCo->Three.js matrix P * R * P^T
         const [mx, my, mz] = d.drone.pos;
-        targetDronePos.set(mx, mz, -my);
-        droneGroup.position.copy(targetDronePos);
+        if (Number.isFinite(mx) && Number.isFinite(my) && Number.isFinite(mz)) {
+          targetDronePos.set(mx, mz, -my);
+          droneGroup.position.copy(targetDronePos);
+        }
 
-        const R = d.drone.mat; // 3x3 row-major
-        m4.set(
-           R[0],  R[2], -R[1], 0,
-           R[6],  R[8], -R[7], 0,
-          -R[3], -R[5],  R[4], 0,
-           0,     0,     0,    1
-        );
-        droneGroup.quaternion.setFromRotationMatrix(m4);
+        const R = Array.isArray(d.drone.mat[0]) ? d.drone.mat.flat() : d.drone.mat;
+        if (R && R.length === 9 && Number.isFinite(R[0])) {
+          m4.set(R[0], R[2], -R[1], 0, R[6], R[8], -R[7], 0, -R[3], -R[5], R[4], 0, 0, 0, 0, 1);
+          droneGroup.quaternion.setFromRotationMatrix(m4);
+        }
 
-        // Trail
         if (trailCount < MAX_TRAIL) {
-          trailBuf[trailCount * 3] = targetDronePos.x;
-          trailBuf[trailCount * 3 + 1] = targetDronePos.y;
-          trailBuf[trailCount * 3 + 2] = targetDronePos.z;
+          trailBuf[trailCount * 3] = targetDronePos.x; trailBuf[trailCount * 3 + 1] = targetDronePos.y; trailBuf[trailCount * 3 + 2] = targetDronePos.z;
           trailCount++;
         } else {
           trailBuf.copyWithin(0, 3);
-          trailBuf[(MAX_TRAIL - 1) * 3] = targetDronePos.x;
-          trailBuf[(MAX_TRAIL - 1) * 3 + 1] = targetDronePos.y;
-          trailBuf[(MAX_TRAIL - 1) * 3 + 2] = targetDronePos.z;
+          trailBuf[(MAX_TRAIL - 1) * 3] = targetDronePos.x; trailBuf[(MAX_TRAIL - 1) * 3 + 1] = targetDronePos.y; trailBuf[(MAX_TRAIL - 1) * 3 + 2] = targetDronePos.z;
         }
-        trailGeo.setDrawRange(0, trailCount);
-        trailGeo.attributes.position.needsUpdate = true;
+        trailGeo.setDrawRange(0, trailCount); trailGeo.attributes.position.needsUpdate = true;
 
-        // Plants health colors
-        const infSet = new Set(d.infected);
-        plantObjects.forEach((p, idx) => {
-          const isSick = infSet.has(idx);
-          const targetMat = isSick ? p.sickMat : p.healthyMat;
-          if (p.leaves[0].material !== targetMat) {
-            p.leaves.forEach(lf => lf.material = targetMat);
+        d.plant_states.forEach((st, idx) => {
+          const p = plantObjects[idx];
+          if (st === 1) {
+            p.leaves.forEach(lf => lf.material = p.scanMat);
+            p.ring.material.color.setHex(0x38bdf8); p.ring.material.opacity = 0.85;
+          } else if (st === 2) {
+            p.leaves.forEach(lf => lf.material = p.clearedMat);
+            p.ring.material.color.setHex(0x22c55e); p.ring.material.opacity = 0.55;
+          } else if (st === 3) {
+            p.leaves.forEach(lf => lf.material = p.virusMat);
+            p.ring.material.color.setHex(0xef4444); p.ring.material.opacity = 0.90;
+          } else {
+            p.leaves.forEach(lf => lf.material = p.greenMat);
+            p.ring.material.opacity = 0.0;
           }
-          p.ring.material.opacity = isSick ? 0.75 : 0.0;
         });
 
-        // Gas spores
-        for (let i = 0; i < Math.min(40, d.puffs.length); i++) {
-          const [px, py, pz] = d.puffs[i];
-          gasPos[i * 3] = px; gasPos[i * 3 + 1] = pz; gasPos[i * 3 + 2] = -py;
-        }
-        gasGeo.attributes.position.needsUpdate = true;
+        const isScanning = d.neuro.mode.includes('SCANNING PLANT');
+        scanBeam.material.opacity = isScanning ? (0.30 + 0.14 * Math.sin(d.t * 10)) : 0.0;
 
-        // Scan laser beam during inspection
-        const isInsp = d.neuro.mode.includes('INSPECT');
-        scanBeam.material.opacity = isInsp ? (0.28 + 0.14 * Math.sin(d.t * 10)) : 0.0;
-
-        // HUD Updates
         document.getElementById('fpv-img').src = 'data:image/jpeg;base64,' + d.fpv;
         document.getElementById('sim-clock').textContent = d.t.toFixed(1) + 's';
-        document.getElementById('treated-cnt').textContent = d.neuro.treated;
+        document.getElementById('kpi-scan').textContent = `${d.neuro.scanned}/24`;
+        document.getElementById('kpi-virus').textContent = `${d.neuro.confirmed}/4`;
+        document.getElementById('kpi-reject').textContent = d.neuro.rejected;
+        document.getElementById('kpi-dw').textContent = `+${d.neuro.dw_pct.toFixed(2)}%`;
+
         document.getElementById('val-anom').textContent = d.neuro.anomaly.toFixed(1) + '%';
         document.getElementById('bar-anom').style.width = d.neuro.anomaly + '%';
         document.getElementById('val-da').textContent = d.neuro.dopamine.toFixed(1) + '%';
@@ -726,58 +532,36 @@
 
         const badge = document.getElementById('status-badge');
         badge.textContent = d.neuro.mode;
-        badge.className = 'badge' + (isInsp ? ' inspect' : (d.neuro.mode.includes('ATTACK') ? ' attack' : (d.neuro.mode.includes('LESION') ? ' lesion' : '')));
+        badge.className = 'badge' + (isScanning ? ' scan' : (d.neuro.mode.includes('CHEMO') ? ' chemo' : (d.neuro.mode.includes('CONFIRMED') ? ' confirm' : (d.neuro.mode.includes('LESION') ? ' lesion' : ''))));
 
         activeSpikes = new Set(d.spikes);
-
-        hist.anom.push(d.neuro.anomaly);
-        hist.da.push(d.neuro.dopamine);
-        hist.dnl.push(d.neuro.dn_l);
-        hist.dnr.push(d.neuro.dn_r);
+        hist.anom.push(d.neuro.anomaly); hist.da.push(d.neuro.dopamine); hist.dnl.push(d.neuro.dn_l); hist.dnr.push(d.neuro.dn_r);
         if (hist.anom.length > 180) { hist.anom.shift(); hist.da.shift(); hist.dnl.shift(); hist.dnr.shift(); }
-
         drawChart('osc-neuro', [{ data: hist.anom, color: '#f59e0b' }, { data: hist.da, color: '#d946ef' }], 105);
         drawChart('osc-dn', [{ data: hist.dnl, color: '#38bdf8' }, { data: hist.dnr, color: '#4ade80' }], 110);
       };
     }
 
-    // Main 60/120 FPS Render Loop
-    const clock = new THREE.Clock();
-    const chaseOffset = new THREE.Vector3(-2.8, 1.35, 0);
-    const camGoal = new THREE.Vector3();
-
+    const clock = new THREE.Clock(), chaseOffset = new THREE.Vector3(-2.6, 1.25, 0), camGoal = new THREE.Vector3();
     function animate() {
       requestAnimationFrame(animate);
-      const dt = clock.getDelta();
-      windUniform.uTime.value += dt;
-
-      // Spin propellers fast!
+      const dt = clock.getDelta(); windUniform.uTime.value += dt;
       rotors.forEach(r => r.mesh.rotation.y += r.dir * dt * 48);
-
-      if (camMode === 'chase') {
-        const worldOff = chaseOffset.clone().applyQuaternion(droneGroup.quaternion);
-        camGoal.copy(droneGroup.position).add(worldOff);
+      if (camMode === 'chase' && Number.isFinite(droneGroup.position.x)) {
+        camGoal.copy(droneGroup.position).add(chaseOffset.clone().applyQuaternion(droneGroup.quaternion));
         camGoal.y = Math.max(0.8, camGoal.y);
-        camera.position.lerp(camGoal, 0.08);
-        controls.target.lerp(droneGroup.position, 0.14);
+        if (Number.isFinite(camGoal.x)) {
+          camera.position.lerp(camGoal, 0.08);
+          controls.target.lerp(droneGroup.position, 0.14);
+        }
       } else if (camMode === 'top') {
-        camera.position.lerp(new THREE.Vector3(0, 19, 4), 0.06);
-        controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.08);
+        camera.position.lerp(new THREE.Vector3(0, 19, 4), 0.06); controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.08);
       }
-
-      controls.update();
-      drawBrain();
-      renderer.render(scene, camera);
+      controls.update(); drawBrain(); renderer.render(scene, camera);
     }
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    boot();
-    animate();
+    window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+    boot(); animate();
   </script>
 </body>
 </html>
